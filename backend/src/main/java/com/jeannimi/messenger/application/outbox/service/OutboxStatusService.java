@@ -24,6 +24,10 @@ public class OutboxStatusService {
   @Transactional
   public void handleFailure(OutboxEventId id, int currentAttemptCount) {
 
+    if (currentAttemptCount < 0) {
+      throw new IllegalArgumentException("Attempt count cannot be negative");
+    }
+
     int nextAttemptCount = currentAttemptCount + 1;
 
     if (nextAttemptCount >= MAX_ATTEMPTS) {

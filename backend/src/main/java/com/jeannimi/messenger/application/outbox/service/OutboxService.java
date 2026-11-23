@@ -40,7 +40,7 @@ public class OutboxService {
       throw new IllegalArgumentException("Event type is empty");
     }
 
-    if (aggregateId == null || aggregateId.value().toString().isBlank()) {
+    if (aggregateId == null) {
       throw new IllegalArgumentException("Aggregate id is empty");
     }
 
