@@ -1,6 +1,7 @@
 package com.jeannimi.messenger.domain.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -1123,6 +1124,57 @@ class ChatTest {
         assertThrows(ChatException.class, () -> chat.removeMember(outsider.getId(), user.getId()));
 
     assertEquals(ChatError.NOT_CHAT_MEMBER, exception.getError());
+  }
+
+  @Test
+  void ensureCanAddMember_shouldNotThrow_whenCurrentUserIsAdmin() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+
+    assertDoesNotThrow(() -> chat.ensureCanAddMember(user.getId()));
+  }
+
+  @Test
+  void ensureCanAddMember_shouldThrowChatException_whenCurrentUserIsNotAdmin() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+
+    ChatException exception =
+        assertThrows(ChatException.class, () -> chat.ensureCanAddMember(anotherUser.getId()));
+
+    assertEquals(ChatError.ONLY_ADMIN_ALLOWED, exception.getError());
+  }
+
+  @Test
+  void ensureCanAddMember_shouldThrowChatException_whenCurrentUserIsNotMember() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+
+    User outsider =
+        createUser(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789014"),
+            "jkl3456",
+            "Outsider",
+            "outsider@mail.com");
+
+    ChatException exception =
+        assertThrows(ChatException.class, () -> chat.ensureCanAddMember(outsider.getId()));
+
+    assertEquals(ChatError.NOT_CHAT_MEMBER, exception.getError());
+  }
+
+  @Test
+  void ensureCanAddMember_shouldThrowChatException_whenCalledOnPrivateChat() {
+    Chat chat = Chat.createPrivate(chatId, admin, member);
+
+    ChatException exception =
+        assertThrows(ChatException.class, () -> chat.ensureCanAddMember(user.getId()));
+
+    assertEquals(ChatError.PRIVATE_CHAT_OPERATION_NOT_ALLOWED, exception.getError());
+  }
+
+  @Test
+  void ensureCanAddMember_shouldThrowNullPointerException_whenCurrentUserIdIsNull() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+
+    assertThrows(NullPointerException.class, () -> chat.ensureCanAddMember(null));
   }
 
   // Helpers

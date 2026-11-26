@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -41,6 +42,25 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException ex) {
 
     return buildResponse(ex.getMessage(), HttpStatus.BAD_REQUEST);
+  }
+
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
+      HttpMessageNotReadableException ex) {
+
+    Throwable cause = ex.getMostSpecificCause();
+    String causeMessage = cause.getMessage();
+
+    if (causeMessage != null && causeMessage.contains("ChatType")) {
+      log.debug("Invalid chat type: {}", causeMessage);
+
+      return buildResponse(
+          "Invalid chat type. Allowed values: PRIVATE, GROUP", HttpStatus.BAD_REQUEST);
+    }
+
+    log.debug("Invalid request body: {}", causeMessage);
+
+    return buildResponse("Invalid request body", HttpStatus.BAD_REQUEST);
   }
 
   // =========================

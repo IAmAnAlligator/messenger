@@ -390,6 +390,17 @@ public final class Chat {
     }
   }
 
+  public void ensureCanAddMember(UserId currentUserId) {
+
+    Objects.requireNonNull(currentUserId, "currentUserId");
+
+    requireGroup();
+
+    ChatMember currentUser = requireMember(currentUserId);
+
+    requireAdmin(currentUser);
+  }
+
   public Set<ChatMember> getMembers() {
     return Collections.unmodifiableSet(members);
   }

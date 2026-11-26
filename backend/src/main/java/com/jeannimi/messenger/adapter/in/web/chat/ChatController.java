@@ -68,7 +68,8 @@ public class ChatController {
       @AuthenticationPrincipal CustomUserDetails user) {
 
     ChatCreateCommand command =
-        new ChatCreateCommand(request.name(), request.memberIds(), request.type());
+        new ChatCreateCommand(
+            request.name(), request.memberIds().stream().map(UserId::new).toList(), request.type());
 
     ChatResult result = chatService.createChat(command, user.id());
 

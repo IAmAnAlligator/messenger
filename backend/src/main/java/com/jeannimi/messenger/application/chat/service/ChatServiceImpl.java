@@ -144,32 +144,19 @@ public class ChatServiceImpl implements ChatService {
   }
 
   private ChatResult createPrivateChat(ChatCreateCommand command, User creator) {
-
     if (command.memberIds() == null || command.memberIds().size() != 1) {
       throw new BadRequestException("Private chat must have exactly one member");
     }
 
-    UserId otherUserId = new UserId(command.memberIds().get(0));
+    User otherUser = loadUser(command.memberIds().get(0));
 
-    User otherUser = loadUser(otherUserId);
+    String privateKey = Chat.buildPrivateKey(creator.getId(), otherUser.getId());
 
-    String key = Chat.buildPrivateKey(creator.getId(), otherUser.getId());
-
-    if (chatRepository.findByPrivateKey(key).isPresent()) {
+    if (chatRepository.findByPrivateKey(privateKey).isPresent()) {
       throw new ConflictException("Private chat already exists");
     }
 
-    ChatId chatId = new ChatId(idGenerator.generate());
-
-    ChatMemberId creatorMemberId = new ChatMemberId(idGenerator.generate());
-
-    ChatMemberId otherMemberId = new ChatMemberId(idGenerator.generate());
-
-    ChatMember creatorMember = ChatMember.create(creatorMemberId, creator, ChatRole.ADMIN);
-
-    ChatMember otherMember = ChatMember.create(otherMemberId, otherUser, ChatRole.MEMBER);
-
-    Chat chat = Chat.createPrivate(chatId, creatorMember, otherMember);
+    Chat chat = createPrivateChatAggregate(creator, otherUser);
 
     return savePrivateChat(chat);
   }
@@ -192,13 +179,7 @@ public class ChatServiceImpl implements ChatService {
 
   private ChatResult createGroupChat(ChatCreateCommand command, User creator) {
 
-    List<UserId> userIds = new ArrayList<>();
-
-    for (int i = 0; i < command.memberIds().size(); i++) {
-      userIds.add(new UserId(command.memberIds().get(i)));
-    }
-
-    Set<UserId> uniqueIds = new HashSet<>(userIds);
+    Set<UserId> uniqueIds = new HashSet<>(command.memberIds());
 
     uniqueIds.remove(creator.getId());
 
@@ -354,6 +335,8 @@ public class ChatServiceImpl implements ChatService {
   public void addMember(ChatId chatId, UserId userId, UserId currentUserId) {
 
     Chat chat = loadChat(chatId);
+
+    chat.ensureCanAddMember(currentUserId);
 
     User user = loadUser(userId);
 
