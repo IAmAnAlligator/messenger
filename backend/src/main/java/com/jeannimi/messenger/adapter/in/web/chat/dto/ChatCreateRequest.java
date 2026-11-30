@@ -1,7 +1,7 @@
 package com.jeannimi.messenger.adapter.in.web.chat.dto;
 
 import com.jeannimi.messenger.domain.chat.ChatConstants;
-import com.jeannimi.messenger.domain.chat.ChatType;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -9,10 +9,11 @@ import java.util.List;
 import java.util.UUID;
 
 public record ChatCreateRequest(
-    @NotNull(message = "Chat type is required") ChatType type,
-    @Size(
+    @NotBlank(message = "Chat name cannot be blank")
+        @Size(
+            min = ChatConstants.MIN_CHAT_NAME_LENGTH,
             max = ChatConstants.MAX_CHAT_NAME_LENGTH,
-            message = "Chat name must not exceed {max} characters")
+            message = "Chat name must be between {min} and {max} characters")
         String name,
     @NotEmpty(message = "At least one member is required")
         @Size(

@@ -2,6 +2,7 @@ package com.jeannimi.messenger.adapter.out.persistence.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jeannimi.messenger.AbstractPostgresIntegrationTest;
 import com.jeannimi.messenger.adapter.out.persistence.entity.NotificationOutboxJpaEntity;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -18,36 +19,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @DataJpaTest(properties = {"spring.jpa.show-sql=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
-class NotificationOutboxJpaRepositoryIT {
+class NotificationOutboxJpaRepositoryIT extends AbstractPostgresIntegrationTest {
 
   @Autowired private PlatformTransactionManager transactionManager;
-
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("messenger_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureDataSource(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", POSTGRES::getUsername);
-    registry.add("spring.datasource.password", POSTGRES::getPassword);
-  }
 
   @Autowired private NotificationOutboxJpaRepository repository;
 

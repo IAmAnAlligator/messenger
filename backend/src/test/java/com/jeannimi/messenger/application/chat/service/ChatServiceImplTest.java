@@ -29,7 +29,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class ChatServiceImplTest {
@@ -132,9 +131,7 @@ class ChatServiceImplTest {
         () -> chatService.getMemberProfile(chatId, creatorId, secondUserId));
 
     verify(chatMemberRepository).existsByChatIdAndUserId(chatId, creatorId);
-
     verify(chatMemberRepository, never()).existsByChatIdAndUserId(chatId, secondUserId);
-
     verifyNoInteractions(userRepository);
   }
 
@@ -151,112 +148,21 @@ class ChatServiceImplTest {
   }
 
   // =========================================================
-  // CREATE PRIVATE CHAT
-  // =========================================================
-
-  @Test
-  void createChat_shouldCreatePrivateChat() {
-
-    stubGeneratedIds();
-
-    ChatCreateCommand command =
-        new ChatCreateCommand(null, List.of(secondUserId), ChatType.PRIVATE);
-
-    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
-    when(userRepository.findById(secondUserId)).thenReturn(Optional.of(secondUser));
-    when(chatRepository.findByPrivateKey(anyString())).thenReturn(Optional.empty());
-    when(chatRepository.save(any(Chat.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-    ChatResult result = chatService.createChat(command, creatorId);
-
-    assertEquals("PRIVATE", result.type());
-    assertEquals(2, result.members().size());
-
-    verify(chatRepository).save(any(Chat.class));
-
-    verify(eventPublisher)
-        .publish(eq(EventType.CHAT_CREATED), any(AggregateId.class), any(ChatCreatedEvent.class));
-  }
-
-  @Test
-  void createChat_shouldThrowBadRequest_whenPrivateChatHasIncorrectNumberOfMembers() {
-    ChatCreateCommand command =
-        new ChatCreateCommand(null, List.of(secondUserId, thirdUserId), ChatType.PRIVATE);
-
-    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
-
-    assertThrows(BadRequestException.class, () -> chatService.createChat(command, creatorId));
-
-    verify(chatRepository, never()).save(any());
-    verifyNoInteractions(eventPublisher);
-  }
-
-  @Test
-  void createChat_shouldThrowConflict_whenPrivateChatAlreadyExists() {
-    ChatCreateCommand command =
-        new ChatCreateCommand(null, List.of(secondUserId), ChatType.PRIVATE);
-
-    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
-    when(userRepository.findById(secondUserId)).thenReturn(Optional.of(secondUser));
-    when(chatRepository.findByPrivateKey(anyString())).thenReturn(Optional.of(createPrivateChat()));
-
-    assertThrows(ConflictException.class, () -> chatService.createChat(command, creatorId));
-
-    verify(chatRepository, never()).save(any());
-    verifyNoInteractions(eventPublisher);
-  }
-
-  @Test
-  void createChat_shouldThrowConflict_whenPrivateChatSaveViolatesUniqueConstraint() {
-
-    stubGeneratedIds();
-
-    ChatCreateCommand command =
-        new ChatCreateCommand(null, List.of(secondUserId), ChatType.PRIVATE);
-
-    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
-    when(userRepository.findById(secondUserId)).thenReturn(Optional.of(secondUser));
-    when(chatRepository.findByPrivateKey(anyString())).thenReturn(Optional.empty());
-    when(chatRepository.save(any(Chat.class)))
-        .thenThrow(new DataIntegrityViolationException("Duplicate private key"));
-
-    assertThrows(ConflictException.class, () -> chatService.createChat(command, creatorId));
-
-    verify(chatRepository).save(any(Chat.class));
-    verifyNoInteractions(eventPublisher);
-  }
-
-  @Test
-  void createChat_shouldThrowNotFound_whenCreatorDoesNotExist() {
-    ChatCreateCommand command =
-        new ChatCreateCommand(null, List.of(secondUserId), ChatType.PRIVATE);
-
-    when(userRepository.findById(creatorId)).thenReturn(Optional.empty());
-
-    assertThrows(NotFoundException.class, () -> chatService.createChat(command, creatorId));
-
-    verifyNoInteractions(chatRepository);
-    verifyNoInteractions(eventPublisher);
-  }
-
-  // =========================================================
   // CREATE GROUP CHAT
   // =========================================================
 
   @Test
-  void createChat_shouldCreateGroupChat() {
-
+  void createGroupChat_shouldCreateGroupAndPublishEvent() {
     stubGeneratedIds();
 
     ChatCreateCommand command =
-        new ChatCreateCommand(
-            "Test group", List.of(creatorId, secondUserId, thirdUserId), ChatType.GROUP);
+        new ChatCreateCommand("Test group", List.of(secondUserId, thirdUserId));
 
     when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
     when(userRepository.findAllById(anySet())).thenReturn(List.of(secondUser, thirdUser));
     when(chatRepository.save(any(Chat.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-    ChatResult result = chatService.createChat(command, creatorId);
+    ChatResult result = chatService.createGroupChat(command, creatorId);
 
     assertEquals("GROUP", result.type());
     assertEquals("Test group", result.name());
@@ -264,23 +170,87 @@ class ChatServiceImplTest {
 
     verify(userRepository).findAllById(argThat(ids -> ids.size() == 2));
     verify(chatRepository).save(any(Chat.class));
+    verify(eventPublisher)
+        .publish(eq(EventType.CHAT_CREATED), any(AggregateId.class), any(ChatCreatedEvent.class));
+  }
+
+  @Test
+  void createGroupChat_shouldIgnoreDuplicateMembers() {
+    stubGeneratedIds();
+
+    ChatCreateCommand command =
+        new ChatCreateCommand(
+            "Test group", List.of(secondUserId, secondUserId, thirdUserId, thirdUserId));
+
+    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
+    when(userRepository.findAllById(anySet())).thenReturn(List.of(secondUser, thirdUser));
+    when(chatRepository.save(any(Chat.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+    ChatResult result = chatService.createGroupChat(command, creatorId);
+
+    assertEquals(3, result.members().size());
+
+    verify(userRepository).findAllById(argThat(ids -> ids.size() == 2));
+    verify(chatRepository).save(any(Chat.class));
+    verify(eventPublisher)
+        .publish(eq(EventType.CHAT_CREATED), any(AggregateId.class), any(ChatCreatedEvent.class));
+  }
+
+  @Test
+  void createGroupChat_shouldNotDuplicateCreator_whenCreatorIsInMemberList() {
+    stubGeneratedIds();
+
+    UserId thirdUserId = new UserId(UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789030"));
+
+    User thirdUser = createUser("user003");
+
+    ChatCreateCommand command =
+        new ChatCreateCommand("Test group", List.of(creatorId, secondUserId, thirdUserId));
+
+    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
+    when(userRepository.findAllById(anySet())).thenReturn(List.of(secondUser, thirdUser));
+
+    when(chatRepository.save(any(Chat.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+    ChatResult result = chatService.createGroupChat(command, creatorId);
+
+    assertEquals(3, result.members().size());
+
+    verify(userRepository)
+        .findAllById(
+            argThat(
+                ids -> ids.size() == 2 && ids.contains(secondUserId) && ids.contains(thirdUserId)));
+
+    verify(chatRepository).save(any(Chat.class));
 
     verify(eventPublisher)
         .publish(eq(EventType.CHAT_CREATED), any(AggregateId.class), any(ChatCreatedEvent.class));
   }
 
   @Test
-  void createChat_shouldThrowNotFound_whenGroupContainsUnknownUsers() {
+  void createGroupChat_shouldThrowNotFound_whenGroupContainsUnknownUsers() {
     ChatCreateCommand command =
-        new ChatCreateCommand("Test group", List.of(secondUserId, thirdUserId), ChatType.GROUP);
+        new ChatCreateCommand("Test group", List.of(secondUserId, thirdUserId));
 
     when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
     when(userRepository.findAllById(anySet())).thenReturn(List.of(secondUser));
 
-    assertThrows(NotFoundException.class, () -> chatService.createChat(command, creatorId));
+    assertThrows(NotFoundException.class, () -> chatService.createGroupChat(command, creatorId));
 
     verify(chatRepository, never()).save(any());
     verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void createGroupChat_shouldThrowNotFound_whenCreatorDoesNotExist() {
+    ChatCreateCommand command = new ChatCreateCommand("Test group", List.of(secondUserId));
+
+    when(userRepository.findById(creatorId)).thenReturn(Optional.empty());
+
+    assertThrows(NotFoundException.class, () -> chatService.createGroupChat(command, creatorId));
+
+    verifyNoInteractions(chatRepository, eventPublisher);
+    verify(userRepository, never()).findAllById(anySet());
   }
 
   // =========================================================
@@ -289,18 +259,14 @@ class ChatServiceImplTest {
 
   @Test
   void getOrCreatePrivateChat_shouldPublishEvent_whenChatWasCreated() {
-
     stubGeneratedIds();
 
     Chat chat = createPrivateChat();
-
     PrivateChatCreateResult createResult = mock(PrivateChatCreateResult.class);
 
     when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
     when(userRepository.findById(secondUserId)).thenReturn(Optional.of(secondUser));
-
     when(chatRepository.getOrCreatePrivateChat(any(Chat.class))).thenReturn(createResult);
-
     when(createResult.created()).thenReturn(true);
     when(createResult.chat()).thenReturn(chat);
 
@@ -309,25 +275,20 @@ class ChatServiceImplTest {
     assertEquals(chatId, result.id());
 
     verify(chatRepository).getOrCreatePrivateChat(any(Chat.class));
-
     verify(eventPublisher)
         .publish(eq(EventType.CHAT_CREATED), any(AggregateId.class), any(ChatCreatedEvent.class));
   }
 
   @Test
   void getOrCreatePrivateChat_shouldNotPublishEvent_whenChatAlreadyExists() {
-
     stubGeneratedIds();
 
     Chat chat = createPrivateChat();
-
     PrivateChatCreateResult createResult = mock(PrivateChatCreateResult.class);
 
     when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
     when(userRepository.findById(secondUserId)).thenReturn(Optional.of(secondUser));
-
     when(chatRepository.getOrCreatePrivateChat(any(Chat.class))).thenReturn(createResult);
-
     when(createResult.created()).thenReturn(false);
     when(createResult.chat()).thenReturn(chat);
 
@@ -335,7 +296,19 @@ class ChatServiceImplTest {
 
     assertEquals(chatId, result.id());
 
+    verify(chatRepository).getOrCreatePrivateChat(any(Chat.class));
     verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void getOrCreatePrivateChat_shouldThrowNotFound_whenOtherUserDoesNotExist() {
+    when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
+    when(userRepository.findById(secondUserId)).thenReturn(Optional.empty());
+
+    assertThrows(
+        NotFoundException.class, () -> chatService.getOrCreatePrivateChat(creatorId, secondUserId));
+
+    verifyNoInteractions(chatRepository, eventPublisher);
   }
 
   // =========================================================
@@ -370,11 +343,8 @@ class ChatServiceImplTest {
 
     when(chatMemberRepository.findFirstPageIds(creatorId, 11))
         .thenReturn(List.of(firstId, secondId));
-
-    // Repository deliberately returns chats in reverse order.
     when(chatRepository.findByIdsWithMembers(List.of(firstId, secondId)))
         .thenReturn(List.of(secondChat, firstChat));
-
     when(messageRepository.findChatListData(creatorId, List.of(firstId, secondId)))
         .thenReturn(List.of());
 
@@ -383,7 +353,6 @@ class ChatServiceImplTest {
     assertEquals(2, result.content().size());
     assertEquals(firstId, result.content().get(0).id());
     assertEquals(secondId, result.content().get(1).id());
-
     assertFalse(result.hasNext());
     assertNull(result.nextCursor());
   }
@@ -441,7 +410,6 @@ class ChatServiceImplTest {
 
   @Test
   void addMember_shouldAddMemberAndPublishEvent() {
-
     stubGeneratedIds();
 
     Chat chat = createGroupChat("group003", creator, secondUser, thirdUser);
@@ -456,7 +424,6 @@ class ChatServiceImplTest {
     assertTrue(chat.hasMember(newUser.getId()));
 
     verify(chatRepository).save(chat);
-
     verify(eventPublisher)
         .publish(
             eq(EventType.CHAT_MEMBER_ADDED),
@@ -494,7 +461,6 @@ class ChatServiceImplTest {
     assertFalse(chat.hasMember(thirdUserId));
 
     verify(chatRepository).save(chat);
-
     verify(eventPublisher)
         .publish(
             eq(EventType.CHAT_MEMBER_REMOVED),
@@ -530,7 +496,6 @@ class ChatServiceImplTest {
 
     verify(messageService).deleteAllByChat(chat.getId());
     verify(chatRepository).delete(chat);
-
     verify(eventPublisher)
         .publish(eq(EventType.CHAT_DELETED), any(AggregateId.class), any(ChatDeletedEvent.class));
   }
@@ -563,7 +528,6 @@ class ChatServiceImplTest {
     assertFalse(chat.hasMember(secondUserId));
 
     verify(chatRepository).save(chat);
-
     verify(eventPublisher)
         .publish(
             eq(EventType.CHAT_MEMBER_LEFT), any(AggregateId.class), any(ChatMemberLeftEvent.class));
@@ -624,7 +588,6 @@ class ChatServiceImplTest {
     assertEquals("New group name", chat.getName());
 
     verify(chatRepository).save(chat);
-
     verify(eventPublisher)
         .publish(eq(EventType.CHAT_RENAMED), any(AggregateId.class), any(ChatRenamedEvent.class));
   }
@@ -666,7 +629,6 @@ class ChatServiceImplTest {
 
   @Test
   void addMember_shouldThrowChatException_whenCurrentUserIsNotAdmin() {
-
     Chat chat = createGroupChat("group016", creator, secondUser, thirdUser);
 
     when(chatRepository.findByIdWithMembers(chat.getId())).thenReturn(Optional.of(chat));
@@ -694,10 +656,8 @@ class ChatServiceImplTest {
 
     when(chatMemberRepository.findFirstPageIds(creatorId, 3))
         .thenReturn(List.of(firstId, secondId, thirdId));
-
     when(chatRepository.findByIdsWithMembers(List.of(firstId, secondId)))
         .thenReturn(List.of(firstChat, secondChat));
-
     when(messageRepository.findChatListData(creatorId, List.of(firstId, secondId)))
         .thenReturn(List.of());
 
@@ -706,7 +666,6 @@ class ChatServiceImplTest {
     assertEquals(2, result.content().size());
     assertEquals(firstId, result.content().get(0).id());
     assertEquals(secondId, result.content().get(1).id());
-
     assertTrue(result.hasNext());
     assertNotNull(result.nextCursor());
 
@@ -735,15 +694,12 @@ class ChatServiceImplTest {
 
     ChatId firstId = firstChat.getId();
     ChatId lastId = lastChat.getId();
-
     Chat thirdChat = createGroupChat("cursor003", creator, secondUser, thirdUser);
 
     when(chatMemberRepository.findFirstPageIds(creatorId, 3))
         .thenReturn(List.of(firstId, lastId, thirdChat.getId()));
-
     when(chatRepository.findByIdsWithMembers(List.of(firstId, lastId)))
         .thenReturn(List.of(firstChat, lastChat));
-
     when(messageRepository.findChatListData(creatorId, List.of(firstId, lastId)))
         .thenReturn(List.of());
 
@@ -751,7 +707,6 @@ class ChatServiceImplTest {
 
     assertTrue(result.hasNext());
     assertNotNull(result.nextCursor());
-
     assertEquals(lastMessageAt, result.nextCursor().time());
     assertEquals(lastId, result.nextCursor().id());
   }
@@ -781,10 +736,8 @@ class ChatServiceImplTest {
 
     when(chatMemberRepository.findFirstPageIds(creatorId, 3))
         .thenReturn(List.of(firstId, lastId, thirdChat.getId()));
-
     when(chatRepository.findByIdsWithMembers(List.of(firstId, lastId)))
         .thenReturn(List.of(firstChat, lastChat));
-
     when(messageRepository.findChatListData(creatorId, List.of(firstId, lastId)))
         .thenReturn(List.of());
 
@@ -792,7 +745,6 @@ class ChatServiceImplTest {
 
     assertTrue(result.hasNext());
     assertNotNull(result.nextCursor());
-
     assertEquals(createdAt, result.nextCursor().time());
     assertEquals(lastId, result.nextCursor().id());
   }
@@ -812,11 +764,8 @@ class ChatServiceImplTest {
 
     when(chatMemberRepository.findNextPageIds(creatorId, cursorTime, cursorId, 11))
         .thenReturn(List.of(firstId, secondId));
-
-    // Repository deliberately returns chats in reverse order.
     when(chatRepository.findByIdsWithMembers(List.of(firstId, secondId)))
         .thenReturn(List.of(secondChat, firstChat));
-
     when(messageRepository.findChatListData(creatorId, List.of(firstId, secondId)))
         .thenReturn(List.of());
 
@@ -825,7 +774,6 @@ class ChatServiceImplTest {
     assertEquals(2, result.content().size());
     assertEquals(firstId, result.content().get(0).id());
     assertEquals(secondId, result.content().get(1).id());
-
     assertFalse(result.hasNext());
     assertNull(result.nextCursor());
 
@@ -862,7 +810,6 @@ class ChatServiceImplTest {
   }
 
   private Chat createGroupChat(String id, User admin, User member1, User member2) {
-
     ChatId groupId = new ChatId(uuid(id));
 
     List<ChatMember> members =

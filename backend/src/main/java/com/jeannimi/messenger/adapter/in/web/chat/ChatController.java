@@ -62,16 +62,17 @@ public class ChatController {
     return toDto(result);
   }
 
+  // возвращать 201 при создании ресурса
   @PostMapping
-  public ChatDto createChat(
+  public ChatDto createGroupChat(
       @RequestBody @Valid ChatCreateRequest request,
       @AuthenticationPrincipal CustomUserDetails user) {
 
     ChatCreateCommand command =
         new ChatCreateCommand(
-            request.name(), request.memberIds().stream().map(UserId::new).toList(), request.type());
+            request.name(), request.memberIds().stream().map(UserId::new).toList());
 
-    ChatResult result = chatService.createChat(command, user.id());
+    ChatResult result = chatService.createGroupChat(command, user.id());
 
     return toDto(result);
   }

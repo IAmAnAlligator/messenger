@@ -90,9 +90,15 @@ public final class Chat {
           "Group cannot contain more than " + ChatConstants.MAX_GROUP_MEMBERS + " members");
     }
 
-    if (countAdmins() == 0) {
+    long adminCount = countAdmins();
+
+    if (adminCount == 0) {
+      throw new ChatException(ChatError.GROUP_MUST_HAVE_ADMIN, "Group must have an admin");
+    }
+
+    if (adminCount > 1) {
       throw new ChatException(
-          ChatError.GROUP_MUST_HAVE_ADMIN, "Group must have at least one admin");
+          ChatError.GROUP_MUST_HAVE_ONE_ADMIN, "Group must have exactly one admin");
     }
 
     if (privateKey != null) {
@@ -123,9 +129,10 @@ public final class Chat {
     String normalizedName = normalizeName(name);
     validateName(normalizedName);
 
-    if (members.isEmpty()) {
+    if (members.size() < ChatConstants.MIN_GROUP_MEMBERS) {
       throw new ChatException(
-          ChatError.GROUP_MUST_HAVE_MEMBERS, "Group must have at least one member");
+          ChatError.GROUP_MUST_HAVE_MINIMUM_MEMBERS,
+          "Group must contain at least " + ChatConstants.MIN_GROUP_MEMBERS + " members");
     }
 
     if (members.size() > ChatConstants.MAX_GROUP_MEMBERS) {
@@ -134,18 +141,22 @@ public final class Chat {
           "Group cannot contain more than " + ChatConstants.MAX_GROUP_MEMBERS + " members");
     }
 
+    Set<UserId> userIds = new HashSet<>();
+
+    for (ChatMember member : members) {
+      Objects.requireNonNull(member, "Chat member");
+
+      if (!userIds.add(member.getUserId())) {
+        throw new ChatException(ChatError.USER_ALREADY_IN_CHAT, "Duplicate user in chat");
+      }
+    }
+
     Instant now = Instant.now();
 
     Chat chat =
         new Chat(id, normalizedName, ChatType.GROUP, new HashSet<>(members), now, null, null);
 
     chat.validateState();
-
-    if (chat.members.size() < ChatConstants.MIN_GROUP_MEMBERS) {
-      throw new ChatException(
-          ChatError.GROUP_MUST_HAVE_MINIMUM_MEMBERS,
-          "Group must contain at least " + ChatConstants.MIN_GROUP_MEMBERS + " members");
-    }
 
     return chat;
   }
@@ -217,6 +228,11 @@ public final class Chat {
     ChatMember currentUser = requireMember(currentUserId);
 
     requireAdmin(currentUser);
+
+    if (member.isAdmin()) {
+      throw new ChatException(
+          ChatError.GROUP_MUST_HAVE_ONE_ADMIN, "Cannot add another group admin");
+    }
 
     if (members.size() >= ChatConstants.MAX_GROUP_MEMBERS) {
       throw new ChatException(
@@ -320,9 +336,15 @@ public final class Chat {
 
   private void removeMemberInternal(ChatMember member) {
 
-    if (!members.remove(member)) {
-      throw new ChatException(ChatError.MEMBER_NOT_IN_CHAT, "Member not in this chat");
+    if (!members.contains(member)) {
+      throw new ChatException(ChatError.MEMBER_NOT_IN_CHAT, "Member not in chat");
     }
+
+    if (member.isAdmin()) {
+      throw new ChatException(ChatError.GROUP_MUST_HAVE_ADMIN, "Cannot remove the group admin");
+    }
+
+    members.remove(member);
   }
 
   private void validatePrivate() {

@@ -8,11 +8,13 @@ import com.jeannimi.messenger.application.port.out.repository.OutboxRepositoryPo
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@ConditionalOnProperty(name = "app.kafka.enabled", havingValue = "true", matchIfMissing = true)
 public class OutboxPublishService {
 
   private static final int BATCH_SIZE = 100;

@@ -14,7 +14,7 @@ import java.util.Optional;
 
 public interface ChatService {
 
-  ChatResult createChat(ChatCreateCommand request, UserId currentUserId);
+  ChatResult createGroupChat(ChatCreateCommand command, UserId creator);
 
   ChatResult getOrCreatePrivateChat(UserId currentUserId, UserId otherUserId);
 

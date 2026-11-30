@@ -16,8 +16,6 @@ import com.jeannimi.messenger.application.event.ChatMemberLeftEvent;
 import com.jeannimi.messenger.application.event.ChatMemberRemovedEvent;
 import com.jeannimi.messenger.application.event.ChatRenamedEvent;
 import com.jeannimi.messenger.application.event.EventType;
-import com.jeannimi.messenger.application.exception.BadRequestException;
-import com.jeannimi.messenger.application.exception.ConflictException;
 import com.jeannimi.messenger.application.exception.ForbiddenException;
 import com.jeannimi.messenger.application.exception.NotFoundException;
 import com.jeannimi.messenger.application.message.dto.ChatListData;
@@ -50,7 +48,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,18 +97,6 @@ public class ChatServiceImpl implements ChatService {
 
   @Override
   @Transactional
-  public ChatResult createChat(ChatCreateCommand command, UserId currentUserId) {
-
-    User creator = loadUser(currentUserId);
-
-    return switch (command.type()) {
-      case PRIVATE -> createPrivateChat(command, creator);
-      case GROUP -> createGroupChat(command, creator);
-    };
-  }
-
-  @Override
-  @Transactional
   public ChatResult getOrCreatePrivateChat(UserId currentUserId, UserId otherUserId) {
 
     User currentUser = loadUser(currentUserId);
@@ -143,41 +128,11 @@ public class ChatServiceImpl implements ChatService {
     return Chat.createPrivate(chatId, creatorMember, otherMember);
   }
 
-  private ChatResult createPrivateChat(ChatCreateCommand command, User creator) {
-    if (command.memberIds() == null || command.memberIds().size() != 1) {
-      throw new BadRequestException("Private chat must have exactly one member");
-    }
+  @Override
+  @Transactional
+  public ChatResult createGroupChat(ChatCreateCommand command, UserId currentUserId) {
 
-    User otherUser = loadUser(command.memberIds().get(0));
-
-    String privateKey = Chat.buildPrivateKey(creator.getId(), otherUser.getId());
-
-    if (chatRepository.findByPrivateKey(privateKey).isPresent()) {
-      throw new ConflictException("Private chat already exists");
-    }
-
-    Chat chat = createPrivateChatAggregate(creator, otherUser);
-
-    return savePrivateChat(chat);
-  }
-
-  private ChatResult savePrivateChat(Chat chat) {
-
-    try {
-      Chat saved = chatRepository.save(chat);
-
-      ChatResult result = toResult(saved);
-
-      publishChatCreated(saved);
-
-      return result;
-
-    } catch (DataIntegrityViolationException e) {
-      throw new ConflictException("Private chat already exists");
-    }
-  }
-
-  private ChatResult createGroupChat(ChatCreateCommand command, User creator) {
+    User creator = loadUser(currentUserId);
 
     Set<UserId> uniqueIds = new HashSet<>(command.memberIds());
 

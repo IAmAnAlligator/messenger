@@ -2,6 +2,7 @@ package com.jeannimi.messenger.adapter.out.persistence.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jeannimi.messenger.AbstractPostgresIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,33 +15,13 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 @DataJpaTest(properties = {"spring.jpa.show-sql=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers
-class ChatMemberJpaRepositoryIT {
+class ChatMemberJpaRepositoryIT extends AbstractPostgresIntegrationTest {
 
   private static final Instant BASE_TIME =
       Instant.parse("2026-01-01T10:00:00Z").truncatedTo(ChronoUnit.MICROS);
-
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>("postgres:16-alpine")
-          .withDatabaseName("messenger_test")
-          .withUsername("test")
-          .withPassword("test");
-
-  @DynamicPropertySource
-  static void configureDataSource(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", POSTGRES::getUsername);
-    registry.add("spring.datasource.password", POSTGRES::getPassword);
-  }
 
   @Autowired private ChatMemberJpaRepository repository;
   @Autowired private JdbcTemplate jdbcTemplate;
@@ -146,6 +127,139 @@ class ChatMemberJpaRepositoryIT {
     List<UUID> result = repository.findFirstPageIds(userId, PageRequest.of(0, 10));
 
     assertThat(result).containsExactly(ownChat).doesNotContain(anotherUsersChat);
+  }
+
+  @Test
+  void shouldUpdateLastReadMessageIdWhenCurrentValueIsNull() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+    UUID messageId = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    int updated = repository.updateLastReadMessageId(chatId, userId, messageId);
+
+    assertThat(updated).isEqualTo(1);
+    assertThat(findLastReadMessageId(chatId, userId)).isEqualTo(messageId);
+  }
+
+  @Test
+  void shouldAdvanceLastReadMessageIdToLaterMessage() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+
+    UUID firstMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    UUID secondMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(2));
+
+    repository.updateLastReadMessageId(chatId, userId, firstMessage);
+
+    int updated = repository.updateLastReadMessageId(chatId, userId, secondMessage);
+
+    assertThat(updated).isEqualTo(1);
+    assertThat(findLastReadMessageId(chatId, userId)).isEqualTo(secondMessage);
+  }
+
+  @Test
+  void shouldNotMoveLastReadMessageIdBackward() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+
+    UUID firstMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    UUID secondMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(2));
+
+    repository.updateLastReadMessageId(chatId, userId, secondMessage);
+
+    int updated = repository.updateLastReadMessageId(chatId, userId, firstMessage);
+
+    assertThat(updated).isZero();
+    assertThat(findLastReadMessageId(chatId, userId)).isEqualTo(secondMessage);
+  }
+
+  @Test
+  void shouldNotUpdateLastReadMessageIdForMessageFromAnotherChat() {
+    UUID firstChat = insertChat(userId, BASE_TIME, null);
+    UUID secondChat = insertChat(userId, BASE_TIME.plusSeconds(10), null);
+
+    UUID messageId = insertMessage(secondChat, userId, BASE_TIME.plusSeconds(11));
+
+    int updated = repository.updateLastReadMessageId(firstChat, userId, messageId);
+
+    assertThat(updated).isZero();
+    assertThat(findLastReadMessageId(firstChat, userId)).isNull();
+  }
+
+  @Test
+  void shouldNotUpdateLastReadMessageIdWhenMessageIsAlreadyRead() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+
+    UUID messageId = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    repository.updateLastReadMessageId(chatId, userId, messageId);
+
+    int updated = repository.updateLastReadMessageId(chatId, userId, messageId);
+
+    assertThat(updated).isZero();
+    assertThat(findLastReadMessageId(chatId, userId)).isEqualTo(messageId);
+  }
+
+  @Test
+  void shouldReplaceLastReadMessageIdWhenReferencedMessageIsDeleted() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+
+    UUID previousMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    UUID deletedMessage = insertMessage(chatId, userId, BASE_TIME.plusSeconds(2));
+
+    repository.updateLastReadMessageId(chatId, userId, deletedMessage);
+
+    int updated =
+        repository.replaceLastReadMessageIdForDeletedMessage(
+            chatId, deletedMessage, previousMessage);
+
+    assertThat(updated).isEqualTo(1);
+    assertThat(findLastReadMessageId(chatId, userId)).isEqualTo(previousMessage);
+  }
+
+  @Test
+  void shouldClearLastReadMessageIdWhenThereIsNoPreviousMessage() {
+    UUID chatId = insertChat(userId, BASE_TIME, null);
+
+    UUID messageId = insertMessage(chatId, userId, BASE_TIME.plusSeconds(1));
+
+    repository.updateLastReadMessageId(chatId, userId, messageId);
+
+    int updated = repository.replaceLastReadMessageIdForDeletedMessage(chatId, messageId, null);
+
+    assertThat(updated).isEqualTo(1);
+    assertThat(findLastReadMessageId(chatId, userId)).isNull();
+  }
+
+  private UUID insertMessage(UUID chatId, UUID senderId, Instant createdAt) {
+    UUID messageId = UUID.randomUUID();
+
+    jdbcTemplate.update(
+        """
+        INSERT INTO messages (
+            id, chat_id, sender_id, encrypted_content, created_at, type, file_attachment_id
+        )
+        VALUES (?, ?, ?, ?, ?, 'TEXT', NULL)
+        """,
+        messageId,
+        chatId,
+        senderId,
+        "encrypted-test-content",
+        Timestamp.from(createdAt));
+
+    return messageId;
+  }
+
+  private UUID findLastReadMessageId(UUID chatId, UUID memberUserId) {
+    return jdbcTemplate.queryForObject(
+        """
+        SELECT last_read_message_id
+        FROM chat_members
+        WHERE chat_id = ? AND user_id = ?
+        """,
+        UUID.class,
+        chatId,
+        memberUserId);
   }
 
   private UUID insertUser() {

@@ -97,7 +97,7 @@ export function useChatCreate() {
         throw new Error("Group name is required");
       }
 
-      if (selectedUsers.length === 0) {
+      if (selectedUsers.length < 2) {
         throw new Error("Select at least one member");
       }
     }

@@ -54,8 +54,10 @@ class ChatTest {
   private ChatId chatId;
   private User user;
   private User anotherUser;
+  private User thirdUser;
   private ChatMember admin;
   private ChatMember member;
+  private ChatMember thirdMember;
 
   @BeforeEach
   void setUp() {
@@ -65,21 +67,32 @@ class ChatTest {
 
     anotherUser = createUser(ANOTHER_USER_UUID, "def5678", "Maria", "maria@mail.com");
 
+    thirdUser =
+        createUser(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789013"),
+            "ghi9012",
+            "John",
+            "john@mail.com");
+
     admin = createMember(MEMBER_UUID, user, ChatRole.ADMIN);
 
     member = createMember(ANOTHER_MEMBER_UUID, anotherUser, ChatRole.MEMBER);
+
+    thirdMember =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789023"), thirdUser, ChatRole.MEMBER);
   }
 
   // createGroup
 
   @Test
   void createGroup_shouldCreateChat_whenInputIsValid() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertEquals(chatId, chat.getId());
     assertEquals(CHAT_NAME, chat.getName());
     assertEquals(ChatType.GROUP, chat.getType());
-    assertEquals(2, chat.getMembers().size());
+    assertEquals(3, chat.getMembers().size());
     assertNull(chat.getLastMessageAt());
     assertNull(chat.getPrivateKey());
     assertNotNull(chat.getCreatedAt());
@@ -87,7 +100,7 @@ class ChatTest {
 
   @Test
   void createGroup_shouldTrimName_whenNameContainsWhitespace() {
-    Chat chat = Chat.createGroup(chatId, "  Test chat  ", List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, "  Test chat  ", List.of(admin, member, thirdMember));
 
     assertEquals("Test chat", chat.getName());
   }
@@ -96,7 +109,7 @@ class ChatTest {
   void createGroup_shouldThrowNullPointerException_whenIdIsNull() {
     assertThrows(
         NullPointerException.class,
-        () -> Chat.createGroup(null, CHAT_NAME, List.of(admin, member)));
+        () -> Chat.createGroup(null, CHAT_NAME, List.of(admin, member, thirdMember)));
   }
 
   @Test
@@ -108,7 +121,8 @@ class ChatTest {
   void createGroup_shouldThrowChatException_whenNameIsNull() {
     ChatException exception =
         assertThrows(
-            ChatException.class, () -> Chat.createGroup(chatId, null, List.of(admin, member)));
+            ChatException.class,
+            () -> Chat.createGroup(chatId, null, List.of(admin, member, thirdMember)));
 
     assertEquals(ChatError.CHAT_NAME_EMPTY, exception.getError());
   }
@@ -116,7 +130,8 @@ class ChatTest {
   @Test
   void createGroup_shouldThrowChatException_whenNameIsBlank() {
     assertThrows(
-        ChatException.class, () -> Chat.createGroup(chatId, "   ", List.of(admin, member)));
+        ChatException.class,
+        () -> Chat.createGroup(chatId, "   ", List.of(admin, member, thirdMember)));
   }
 
   @Test
@@ -126,19 +141,26 @@ class ChatTest {
 
   @Test
   void createGroup_shouldThrowChatException_whenGroupHasNoAdmin() {
-    ChatMember anotherMember =
+    ChatMember firstMember =
         createMember(
-            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789023"),
-            createUser(
-                UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789013"),
-                "ghi9012",
-                "John",
-                "john@mail.com"),
-            ChatRole.MEMBER);
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789024"), user, ChatRole.MEMBER);
 
-    assertThrows(
-        ChatException.class,
-        () -> Chat.createGroup(chatId, CHAT_NAME, List.of(member, anotherMember)));
+    ChatMember secondMember =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789026"), anotherUser, ChatRole.MEMBER);
+
+    ChatMember thirdMember =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789027"), thirdUser, ChatRole.MEMBER);
+
+    ChatException exception =
+        assertThrows(
+            ChatException.class,
+            () ->
+                Chat.createGroup(
+                    chatId, CHAT_NAME, List.of(firstMember, secondMember, thirdMember)));
+
+    assertEquals(ChatError.GROUP_MUST_HAVE_ADMIN, exception.getError());
   }
 
   @Test
@@ -312,7 +334,7 @@ class ChatTest {
 
   @Test
   void hasMember_shouldReturnTrue_whenUserIsMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertTrue(chat.hasMember(user.getId()));
     assertTrue(chat.hasMember(anotherUser.getId()));
@@ -320,7 +342,7 @@ class ChatTest {
 
   @Test
   void hasMember_shouldReturnFalse_whenUserIsNotMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -334,7 +356,7 @@ class ChatTest {
 
   @Test
   void hasMember_shouldThrowNullPointerException_whenUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.hasMember(null));
   }
@@ -343,7 +365,7 @@ class ChatTest {
 
   @Test
   void markMessageAdded_shouldUpdateLastMessageAt() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.markMessageAdded(MESSAGE_CREATED_AT);
 
@@ -352,7 +374,7 @@ class ChatTest {
 
   @Test
   void markMessageAdded_shouldThrowNullPointerException_whenTimestampIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.markMessageAdded(null));
   }
@@ -368,7 +390,7 @@ class ChatTest {
 
   @Test
   void isPrivate_shouldReturnFalse_whenChatIsGroup() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertFalse(chat.isPrivate());
   }
@@ -377,28 +399,28 @@ class ChatTest {
 
   @Test
   void addMember_shouldAddUser_whenCurrentUserIsAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
-    User thirdUser =
+    User newUser =
         createUser(
             UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789015"),
             "mno7890",
             "Peter",
             "peter@mail.com");
 
-    ChatMember thirdMember =
+    ChatMember newMember =
         createMember(
-            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789025"), thirdUser, ChatRole.MEMBER);
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789025"), newUser, ChatRole.MEMBER);
 
-    chat.addMember(thirdMember, user.getId());
+    chat.addMember(newMember, user.getId());
 
-    assertEquals(3, chat.getMembers().size());
-    assertTrue(chat.hasMember(thirdUser.getId()));
+    assertEquals(4, chat.getMembers().size());
+    assertTrue(chat.hasMember(newUser.getId()));
   }
 
   @Test
   void addMember_shouldThrowChatException_whenUserIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User thirdUser =
         createUser(
@@ -416,7 +438,7 @@ class ChatTest {
 
   @Test
   void addMember_shouldThrowChatException_whenUserAlreadyExists() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     ChatMember duplicateMember =
         createMember(
@@ -427,14 +449,14 @@ class ChatTest {
 
   @Test
   void addMember_shouldThrowNullPointerException_whenMemberIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.addMember(null, user.getId()));
   }
 
   @Test
   void addMember_shouldThrowNullPointerException_whenCurrentUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.addMember(member, null));
   }
@@ -461,32 +483,36 @@ class ChatTest {
 
   @Test
   void removeMember_shouldRemoveUser_whenCurrentUserIsAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.removeMember(anotherUser.getId(), user.getId());
 
-    assertEquals(1, chat.getMembers().size());
+    assertEquals(2, chat.getMembers().size());
     assertTrue(chat.hasMember(user.getId()));
     assertFalse(chat.hasMember(anotherUser.getId()));
   }
 
   @Test
   void removeMember_shouldThrowChatException_whenCurrentUserIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(ChatException.class, () -> chat.removeMember(user.getId(), anotherUser.getId()));
   }
 
   @Test
   void removeMember_shouldThrowChatException_whenAdminRemovesThemself() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
-    assertThrows(ChatException.class, () -> chat.removeMember(user.getId(), user.getId()));
+    ChatException exception =
+        assertThrows(
+            ChatException.class, () -> chat.removeMember(admin.getUserId(), admin.getUserId()));
+
+    assertEquals(ChatError.CANNOT_REMOVE_YOURSELF, exception.getError());
   }
 
   @Test
   void removeMember_shouldThrowChatException_whenTargetIsNotMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -500,14 +526,14 @@ class ChatTest {
 
   @Test
   void removeMember_shouldThrowNullPointerException_whenTargetUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.removeMember(null, user.getId()));
   }
 
   @Test
   void removeMember_shouldThrowNullPointerException_whenCurrentUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.removeMember(anotherUser.getId(), null));
   }
@@ -523,24 +549,24 @@ class ChatTest {
 
   @Test
   void leaveChat_shouldRemoveMember_whenCurrentUserIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.leaveChat(anotherUser.getId());
 
-    assertEquals(1, chat.getMembers().size());
+    assertEquals(2, chat.getMembers().size());
     assertFalse(chat.hasMember(anotherUser.getId()));
   }
 
   @Test
   void leaveChat_shouldThrowChatException_whenCurrentUserIsAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(ChatException.class, () -> chat.leaveChat(user.getId()));
   }
 
   @Test
   void leaveChat_shouldThrowChatException_whenUserIsNotMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -554,7 +580,7 @@ class ChatTest {
 
   @Test
   void leaveChat_shouldThrowNullPointerException_whenUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.leaveChat(null));
   }
@@ -563,7 +589,7 @@ class ChatTest {
 
   @Test
   void renameChat_shouldChangeName_whenCurrentUserIsAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.renameChat(user.getId(), "New name");
 
@@ -572,7 +598,7 @@ class ChatTest {
 
   @Test
   void renameChat_shouldTrimName_whenNameContainsWhitespace() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.renameChat(user.getId(), "  New name  ");
 
@@ -581,28 +607,28 @@ class ChatTest {
 
   @Test
   void renameChat_shouldThrowChatException_whenCurrentUserIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(ChatException.class, () -> chat.renameChat(anotherUser.getId(), "New name"));
   }
 
   @Test
   void renameChat_shouldThrowChatException_whenNameIsBlank() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(ChatException.class, () -> chat.renameChat(user.getId(), "   "));
   }
 
   @Test
   void renameChat_shouldThrowNullPointerException_whenUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.renameChat(null, "New name"));
   }
 
   @Test
   void renameChat_shouldThrowChatException_whenNameIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     ChatException exception =
         assertThrows(ChatException.class, () -> chat.renameChat(user.getId(), null));
@@ -621,7 +647,7 @@ class ChatTest {
 
   @Test
   void ensureCanDelete_shouldNotThrow_whenAdminDeletesGroup() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.ensureCanDelete(user.getId());
   }
@@ -635,14 +661,14 @@ class ChatTest {
 
   @Test
   void ensureCanDelete_shouldThrowChatException_whenMemberDeletesGroup() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(ChatException.class, () -> chat.ensureCanDelete(anotherUser.getId()));
   }
 
   @Test
   void ensureCanDelete_shouldThrowChatException_whenUserIsNotMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -656,7 +682,7 @@ class ChatTest {
 
   @Test
   void ensureCanDelete_shouldThrowNullPointerException_whenUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.ensureCanDelete(null));
   }
@@ -665,7 +691,7 @@ class ChatTest {
 
   @Test
   void getMembers_shouldReturnUnmodifiableSet() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(UnsupportedOperationException.class, () -> chat.getMembers().clear());
   }
@@ -688,7 +714,7 @@ class ChatTest {
 
   @Test
   void equals_shouldReturnTrue_whenObjectsAreTheSame() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertEquals(chat, chat);
   }
@@ -714,7 +740,7 @@ class ChatTest {
 
   @Test
   void equals_shouldReturnFalse_whenIdsAreDifferent() {
-    Chat first = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat first = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     Chat second =
         Chat.reconstitute(
@@ -731,14 +757,14 @@ class ChatTest {
 
   @Test
   void equals_shouldReturnFalse_whenObjectIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertNotEquals(null, chat);
   }
 
   @Test
   void equals_shouldReturnFalse_whenObjectHasDifferentType() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThat(chat.equals("Chat")).isFalse();
   }
@@ -766,7 +792,7 @@ class ChatTest {
 
   @Test
   void hashCode_shouldBeConsistent_whenCalledMultipleTimes() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertEquals(chat.hashCode(), chat.hashCode());
   }
@@ -832,7 +858,7 @@ class ChatTest {
 
   @Test
   void removeMember_shouldThrowChatException_whenRemovingLastAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     ChatException exception =
         assertThrows(
@@ -842,20 +868,20 @@ class ChatTest {
   }
 
   @Test
-  void removeMember_shouldRemoveAdmin_whenAnotherAdminRemains() {
+  void createGroup_shouldThrowChatException_whenGroupHasTwoAdmins() {
     ChatMember anotherAdmin = createMember(ANOTHER_MEMBER_UUID, anotherUser, ChatRole.ADMIN);
 
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, anotherAdmin, member));
+    ChatException exception =
+        assertThrows(
+            ChatException.class,
+            () -> Chat.createGroup(chatId, CHAT_NAME, List.of(admin, anotherAdmin, thirdMember)));
 
-    chat.removeMember(admin.getUserId(), anotherAdmin.getUserId());
-
-    assertFalse(chat.hasMember(admin.getUserId()));
-    assertTrue(chat.hasMember(anotherAdmin.getUserId()));
+    assertEquals(ChatError.GROUP_MUST_HAVE_ONE_ADMIN, exception.getError());
   }
 
   @Test
   void removeMember_shouldRemoveMember_whenTargetIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.removeMember(member.getUserId(), admin.getUserId());
 
@@ -869,14 +895,15 @@ class ChatTest {
 
     ChatException exception =
         assertThrows(
-            ChatException.class, () -> Chat.createGroup(chatId, name, List.of(admin, member)));
+            ChatException.class,
+            () -> Chat.createGroup(chatId, name, List.of(admin, member, thirdMember)));
 
     assertEquals(ChatError.CHAT_NAME_TOO_LONG, exception.getError());
   }
 
   @Test
   void removeMember_shouldRemoveMember_whenMemberExistsInChat() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     chat.removeMember(member.getUserId(), admin.getUserId());
 
@@ -1042,7 +1069,7 @@ class ChatTest {
 
   @Test
   void getMembers_shouldReflectInternalChanges_withoutAllowingExternalModification() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     Set<ChatMember> members = chat.getMembers();
 
@@ -1059,7 +1086,7 @@ class ChatTest {
 
     chat.addMember(thirdMember, user.getId());
 
-    assertEquals(3, members.size());
+    assertEquals(4, members.size());
     assertTrue(members.contains(thirdMember));
 
     assertThrows(UnsupportedOperationException.class, () -> members.add(thirdMember));
@@ -1111,7 +1138,7 @@ class ChatTest {
 
   @Test
   void removeMember_shouldThrowChatException_whenMemberIsNotInChat() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -1128,14 +1155,14 @@ class ChatTest {
 
   @Test
   void ensureCanAddMember_shouldNotThrow_whenCurrentUserIsAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertDoesNotThrow(() -> chat.ensureCanAddMember(user.getId()));
   }
 
   @Test
   void ensureCanAddMember_shouldThrowChatException_whenCurrentUserIsNotAdmin() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     ChatException exception =
         assertThrows(ChatException.class, () -> chat.ensureCanAddMember(anotherUser.getId()));
@@ -1145,7 +1172,7 @@ class ChatTest {
 
   @Test
   void ensureCanAddMember_shouldThrowChatException_whenCurrentUserIsNotMember() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     User outsider =
         createUser(
@@ -1172,9 +1199,75 @@ class ChatTest {
 
   @Test
   void ensureCanAddMember_shouldThrowNullPointerException_whenCurrentUserIdIsNull() {
-    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member));
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
 
     assertThrows(NullPointerException.class, () -> chat.ensureCanAddMember(null));
+  }
+
+  @Test
+  void createGroup_shouldThrowException_whenMembersContainDuplicateUsers() {
+    ChatMember firstMember =
+        createMember(UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789024"), user, ChatRole.ADMIN);
+
+    ChatMember duplicateMember =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789026"), user, ChatRole.MEMBER);
+
+    ChatMember thirdMember =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789027"), thirdUser, ChatRole.MEMBER);
+
+    ChatException exception =
+        assertThrows(
+            ChatException.class,
+            () ->
+                Chat.createGroup(
+                    chatId, CHAT_NAME, List.of(firstMember, duplicateMember, thirdMember)));
+
+    assertEquals(ChatError.USER_ALREADY_IN_CHAT, exception.getError());
+  }
+
+  @Test
+  void addMember_shouldThrowException_whenAddedMemberIsAdmin() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
+
+    User fourthUser =
+        createUser(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789028"),
+            "ghi9012",
+            "John",
+            "john@mail.com");
+
+    ChatMember anotherAdmin =
+        createMember(
+            UUID.fromString("0199e8a1-7b2c-7abc-8def-123456789029"), fourthUser, ChatRole.ADMIN);
+
+    ChatException exception =
+        assertThrows(ChatException.class, () -> chat.addMember(anotherAdmin, user.getId()));
+
+    assertEquals(ChatError.GROUP_MUST_HAVE_ONE_ADMIN, exception.getError());
+    assertEquals(3, chat.getMembers().size());
+  }
+
+  @Test
+  void removeMember_shouldThrowException_whenAdminRemovesHimself() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
+
+    ChatException exception =
+        assertThrows(ChatException.class, () -> chat.removeMember(user.getId(), user.getId()));
+
+    assertEquals(ChatError.CANNOT_REMOVE_YOURSELF, exception.getError());
+    assertEquals(3, chat.getMembers().size());
+  }
+
+  @Test
+  void removeMember_shouldRemoveTarget_whenCurrentUserIsAdmin() {
+    Chat chat = Chat.createGroup(chatId, CHAT_NAME, List.of(admin, member, thirdMember));
+
+    chat.removeMember(anotherUser.getId(), user.getId());
+
+    assertEquals(2, chat.getMembers().size());
+    assertFalse(chat.hasMember(anotherUser.getId()));
   }
 
   // Helpers

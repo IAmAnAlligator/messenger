@@ -13,6 +13,14 @@ export default function GroupChatCreatePage() {
 
   const chat = useChatCreate();
 
+  const canCreateGroup =
+  chat.selectedUsers.length >= 2 &&
+  chat.name.trim().length > 0;
+
+console.log("Selected users:", chat.selectedUsers.length);
+console.log("Selected users data:", chat.selectedUsers);
+console.log("Can create group:", canCreateGroup);
+
   async function submit() {
     await chat.createChat();
 
@@ -51,17 +59,13 @@ export default function GroupChatCreatePage() {
         onRemove={chat.removeUser}
       />
 
-      <button
-        type="button"
-
-        disabled={chat.selectedUsers.length === 0 || !chat.name.trim()}
-
-        onClick={() => {
-          void submit();
-        }}
-      >
-        Create group
-      </button>
+<button
+  type="button"
+  disabled={!canCreateGroup}
+  onClick={submit}
+>
+  Create group
+</button>
     </div>
   );
 }

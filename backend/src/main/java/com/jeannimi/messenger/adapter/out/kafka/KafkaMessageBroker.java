@@ -8,11 +8,13 @@ import com.jeannimi.messenger.domain.common.EventId;
 import com.jeannimi.messenger.domain.outbox.AggregateId;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "app.kafka.enabled", havingValue = "true", matchIfMissing = true)
 public class KafkaMessageBroker implements MessageBrokerPort {
 
   private final KafkaTemplate<String, String> kafkaTemplate;

@@ -292,8 +292,6 @@ public class MessageServiceImpl implements MessageService {
 
     Chat chat = getChatForSending(chatId, senderId);
 
-    checkMembership(chatId, senderId);
-
     User sender = getUser(senderId);
 
     MessageId messageId = new MessageId(idGenerator.generate());

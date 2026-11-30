@@ -28,7 +28,7 @@ import org.springframework.test.context.TestPropertySource;
       "encryption.files.keys[2]=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
       "encryption.files.keys[3]=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
     })
-class EncryptionIntegrationTest {
+class EncryptionIT {
 
   @Autowired private MessageEncryptionPort messageEncryption;
 
