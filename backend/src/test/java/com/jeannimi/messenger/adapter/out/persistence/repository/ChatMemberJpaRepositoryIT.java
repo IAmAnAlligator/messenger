@@ -14,17 +14,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @DataJpaTest(properties = {"spring.jpa.show-sql=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class ChatMemberJpaRepositoryIT extends AbstractPostgresIntegrationTest {
 
+  @DynamicPropertySource
+  static void configureDataSource(DynamicPropertyRegistry registry) {
+    registerDatabase(registry, "messenger_chat_member_it");
+  }
+
   private static final Instant BASE_TIME =
       Instant.parse("2026-01-01T10:00:00Z").truncatedTo(ChronoUnit.MICROS);
 
   @Autowired private ChatMemberJpaRepository repository;
-  @Autowired private JdbcTemplate jdbcTemplate;
 
   private UUID userId;
 

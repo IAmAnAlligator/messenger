@@ -34,13 +34,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
     properties = {"app.kafka.enabled=false", "spring.kafka.listener.auto-startup=false"})
 class MessageServiceImplIT extends AbstractPostgresIntegrationTest {
+
+  @DynamicPropertySource
+  static void configureDataSource(DynamicPropertyRegistry registry) {
+    registerDatabase(registry, "messenger_message_service_it");
+  }
 
   private static final Instant BASE_TIME =
       Instant.parse("2026-01-01T10:00:00Z").truncatedTo(ChronoUnit.MICROS);
@@ -75,8 +79,6 @@ class MessageServiceImplIT extends AbstractPostgresIntegrationTest {
   }
 
   @Autowired private MessageServiceImpl messageService;
-
-  @Autowired private JdbcTemplate jdbcTemplate;
 
   @Autowired private MessageEncryptionPort messageEncryptionPort;
 

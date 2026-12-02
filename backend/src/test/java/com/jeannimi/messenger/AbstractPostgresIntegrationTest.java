@@ -1,9 +1,13 @@
 package com.jeannimi.messenger;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 public abstract class AbstractPostgresIntegrationTest {
@@ -19,7 +23,7 @@ public abstract class AbstractPostgresIntegrationTest {
         BEGIN
             SELECT string_agg(
                 format('%I.%I', schemaname, tablename),
-                ', '
+                ', ' ORDER BY schemaname, tablename
             )
             INTO tables_to_truncate
             FROM pg_tables
@@ -45,10 +49,44 @@ public abstract class AbstractPostgresIntegrationTest {
     POSTGRES.start();
   }
 
-  @DynamicPropertySource
-  static void configureDataSource(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+  protected static void registerDatabase(DynamicPropertyRegistry registry, String databaseName) {
+
+    registry.add(
+        "spring.datasource.url",
+        () -> {
+          createDatabaseIfAbsent(databaseName);
+
+          return POSTGRES.getJdbcUrl().replace("/messenger_test", "/" + databaseName);
+        });
+
     registry.add("spring.datasource.username", POSTGRES::getUsername);
     registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  private static synchronized void createDatabaseIfAbsent(String databaseName) {
+
+    if (!databaseName.matches("[a-z0-9_]+")) {
+      throw new IllegalArgumentException("Invalid database name: " + databaseName);
+    }
+
+    try (Connection connection =
+            DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        Statement statement = connection.createStatement()) {
+
+      try (ResultSet result =
+          statement.executeQuery(
+              "SELECT 1 FROM pg_database WHERE datname = '" + databaseName + "'")) {
+
+        if (result.next()) {
+          return;
+        }
+      }
+
+      statement.execute("CREATE DATABASE \"" + databaseName + "\"");
+
+    } catch (SQLException e) {
+      throw new IllegalStateException("Failed to create test database: " + databaseName, e);
+    }
   }
 }

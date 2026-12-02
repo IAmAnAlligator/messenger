@@ -233,6 +233,10 @@ public class LocalFileStorageAdapter implements FileStoragePort, FileStorageMain
     Path file = resolveSafePath(storageFileName);
 
     try {
+      if (!Files.exists(file) || !Files.isRegularFile(file)) {
+        throw new FileStorageException("Failed to detect content type: " + storageFileName);
+      }
+
       String contentType = Files.probeContentType(file);
 
       return contentType == null || contentType.isBlank()

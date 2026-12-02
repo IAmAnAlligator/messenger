@@ -153,7 +153,6 @@ public class AuthService {
 
     if (result == RotationResult.REUSE_DETECTED) {
       refreshTokenRevocationService.revokeSession(sessionId, now);
-
       throw new UnauthorizedException("Refresh token is invalid or has already been used");
     }
 

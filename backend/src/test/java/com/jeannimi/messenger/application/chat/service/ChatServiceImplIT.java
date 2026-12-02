@@ -28,18 +28,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
     properties = {"app.kafka.enabled=false", "spring.kafka.listener.auto-startup=false"})
 class ChatServiceImplIT extends AbstractPostgresIntegrationTest {
 
+  @DynamicPropertySource
+  static void configureDataSource(DynamicPropertyRegistry registry) {
+    registerDatabase(registry, "messenger_chat_service_it");
+  }
+
   private static final Instant BASE_TIME =
       Instant.parse("2026-01-01T10:00:00Z").truncatedTo(ChronoUnit.MICROS);
 
   @Autowired private ChatServiceImpl chatService;
-
-  @Autowired private JdbcTemplate jdbcTemplate;
 
   private UUID firstUserId;
   private UUID secondUserId;

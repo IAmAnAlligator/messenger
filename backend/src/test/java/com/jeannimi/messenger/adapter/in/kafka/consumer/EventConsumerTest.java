@@ -1,8 +1,10 @@
 package com.jeannimi.messenger.adapter.in.kafka.consumer;
 
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -14,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.jeannimi.messenger.adapter.in.kafka.exception.InvalidKafkaEventException;
 import com.jeannimi.messenger.adapter.in.kafka.handler.ChatEventHandler;
 import com.jeannimi.messenger.adapter.in.kafka.mapper.KafkaEventToApplicationEventMapper;
@@ -399,6 +402,104 @@ class EventConsumerTest {
     verifyNoInteractions(eventMapper);
     verifyNoInteractions(realtimeEventPublisher);
     verifyNoInteractions(acknowledgment);
+  }
+
+  @Test
+  void shouldThrowExceptionWhenPayloadIsNull() {
+    assertThatThrownBy(() -> consumer.consumeMessage(null, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event payload must not be empty");
+
+    verifyNoInteractions(objectMapper);
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenPayloadIsBlank() {
+    assertThatThrownBy(() -> consumer.consumeMessage("   ", acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event payload must not be empty");
+
+    verifyNoInteractions(objectMapper);
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenEnvelopePayloadIsNull() throws Exception {
+    when(objectMapper.readValue(PAYLOAD, KafkaEventEnvelope.class)).thenReturn(envelope);
+
+    when(envelope.payload()).thenReturn(null);
+
+    assertThatThrownBy(() -> consumer.consumeMessage(PAYLOAD, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event payload must not be null");
+
+    verify(processedEventService, never()).existsByEventId(any(EventId.class));
+    verify(processedEventService, never()).register(any(EventId.class));
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenEnvelopePayloadIsJsonNull() throws Exception {
+    when(objectMapper.readValue(PAYLOAD, KafkaEventEnvelope.class)).thenReturn(envelope);
+
+    when(envelope.payload()).thenReturn(NullNode.getInstance());
+
+    assertThatThrownBy(() -> consumer.consumeMessage(PAYLOAD, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event payload must not be null");
+
+    verify(processedEventService, never()).existsByEventId(any(EventId.class));
+    verify(processedEventService, never()).register(any(EventId.class));
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenDeserializedEventIsNull() throws Exception {
+    prepareEnvelope();
+
+    when(processedEventService.existsByEventId(EVENT_ID)).thenReturn(false);
+
+    doReturn(null).when(objectMapper).treeToValue(payloadNode, MessageSentEvent.class);
+
+    assertThatThrownBy(() -> consumer.consumeMessage(PAYLOAD, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event must not be null");
+
+    verify(processedEventService).existsByEventId(EVENT_ID);
+    verify(processedEventService, never()).register(any(EventId.class));
+    verifyNoInteractions(realtimeEventPublisher);
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenEventTypeIsNull() throws Exception {
+    prepareEnvelope();
+
+    when(objectMapper.readValue(PAYLOAD, KafkaEventEnvelope.class)).thenReturn(envelope);
+
+    assertThatThrownBy(() -> consumer.consumeChatEvents(PAYLOAD, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event type must not be empty");
+
+    verify(processedEventService).existsByEventId(EVENT_ID);
+    verify(processedEventService, never()).register(any());
+    verify(acknowledgment, never()).acknowledge();
+  }
+
+  @Test
+  void shouldThrowExceptionWhenEventTypeIsBlank() throws Exception {
+    prepareEnvelope();
+
+    when(objectMapper.readValue(PAYLOAD, KafkaEventEnvelope.class)).thenReturn(envelope);
+
+    assertThatThrownBy(() -> consumer.consumeChatEvents(PAYLOAD, acknowledgment))
+        .isInstanceOf(InvalidKafkaEventException.class)
+        .hasMessage("Kafka event type must not be empty");
+
+    verify(processedEventService).existsByEventId(EVENT_ID);
+    verify(processedEventService, never()).register(any());
+    verify(acknowledgment, never()).acknowledge();
   }
 
   // --------------------------------------------------

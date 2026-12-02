@@ -225,6 +225,11 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.4</version>
         <configuration>
+
+          <parallel>none</parallel>
+          <forkCount>1</forkCount>
+          <reuseForks>true</reuseForks>
+
           <excludes>
             <exclude>**/*IT.java</exclude>
           </excludes>
@@ -237,6 +242,11 @@
         <artifactId>maven-failsafe-plugin</artifactId>
         <version>3.5.4</version>
         <configuration>
+
+          <parallel>none</parallel>
+          <forkCount>1</forkCount>
+          <reuseForks>true</reuseForks>
+
           <includes>
             <include>**/*IT.java</include>
           </includes>
