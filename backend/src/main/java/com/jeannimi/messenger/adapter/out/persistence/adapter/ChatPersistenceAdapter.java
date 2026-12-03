@@ -71,12 +71,10 @@ public class ChatPersistenceAdapter implements ChatRepositoryPort {
         chatJpaRepository.findChatWithMembersById(chat.getId().value()).orElse(null);
     if (entity == null) {
       ChatJpaEntity newEntity = chatPersistenceMapper.toEntity(chat, users);
-      // ChatJpaEntity saved = chatJpaRepository.saveAndFlush(newEntity);
       ChatJpaEntity saved = chatJpaRepository.save(newEntity);
       return chatPersistenceMapper.toDomain(saved);
     }
     chatPersistenceMapper.updateEntity(chat, entity, users);
-    // chatJpaRepository.flush();
     return chatPersistenceMapper.toDomain(entity);
   }
 

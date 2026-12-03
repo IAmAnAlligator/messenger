@@ -1,6 +1,5 @@
 package com.jeannimi.messenger.adapter.out.persistence.entity;
 
-import com.jeannimi.messenger.domain.user.Email;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.AccessLevel;
@@ -12,7 +11,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class EmailJpaEntity {
 
-  @Column(name = "email", nullable = false, length = Email.MAX_EMAIL_LENGTH)
+  @Column(name = "email", nullable = false)
   private String value;
 
   public EmailJpaEntity(String value) {
