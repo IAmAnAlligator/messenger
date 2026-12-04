@@ -90,18 +90,14 @@ SELECT m FROM MessageJpaEntity m JOIN FETCH m.sender WHERE m.chat.id = :chatId A
               COUNT(m.id) AS unreadCount
           FROM chat_members cm
 
-          LEFT JOIN messages m
-            ON m.chat_id = cm.chat_id
-           AND m.sender_id <> :userId
-
           LEFT JOIN messages last_read
             ON last_read.id = cm.last_read_message_id
            AND last_read.chat_id = cm.chat_id
 
-          WHERE cm.user_id = :userId
-            AND cm.chat_id IN (:chatIds)
-
-            AND (
+          LEFT JOIN messages m
+            ON m.chat_id = cm.chat_id
+           AND m.sender_id <> :userId
+           AND (
                 cm.last_read_message_id IS NULL
 
                 OR m.created_at > last_read.created_at
@@ -110,7 +106,10 @@ SELECT m FROM MessageJpaEntity m JOIN FETCH m.sender WHERE m.chat.id = :chatId A
                     m.created_at = last_read.created_at
                     AND m.id > last_read.id
                 )
-            )
+           )
+
+          WHERE cm.user_id = :userId
+            AND cm.chat_id IN (:chatIds)
 
           GROUP BY cm.chat_id
           """,
