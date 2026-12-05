@@ -37,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
+  private static final int MAX_HANDLE_GENERATION_ATTEMPTS = 5;
+
   private final UserRepositoryPort userRepository;
   private final PasswordHashPort passwordHashPort;
   private final TokenServicePort tokenService;
@@ -67,14 +69,16 @@ public class AuthService {
   @Transactional
   public AuthResult register(String usernameValue, String emailValue, String password) {
     Username username = new Username(usernameValue);
-    Email email = new Email(emailValue);
     Password passwordValue = new Password(password);
+
+    Email email = new Email(emailValue);
 
     if (userRepository.existsByEmail(email.getValue())) {
       throw new ConflictException("Email already exists");
     }
 
-    Handle handle = handleGenerator.generate();
+    Handle handle = generateUniqueHandle();
+
     UserId userId = new UserId(idGenerator.generate());
 
     User user =
@@ -235,5 +239,19 @@ public class AuthService {
     }
 
     refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now());
+  }
+
+  private Handle generateUniqueHandle() {
+
+    for (int attempt = 0; attempt < MAX_HANDLE_GENERATION_ATTEMPTS; attempt++) {
+
+      Handle handle = handleGenerator.generate();
+
+      if (!userRepository.existsByHandle(handle)) {
+        return handle;
+      }
+    }
+
+    throw new ConflictException("Unable to generate a unique handle. Please try again.");
   }
 }

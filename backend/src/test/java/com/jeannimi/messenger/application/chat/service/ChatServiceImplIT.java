@@ -17,6 +17,9 @@ import com.jeannimi.messenger.application.user.dto.UserProfileResult;
 import com.jeannimi.messenger.domain.chat.ChatId;
 import com.jeannimi.messenger.domain.exception.ChatException;
 import com.jeannimi.messenger.domain.user.UserId;
+import com.jeannimi.messenger.support.TestStorage;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,9 +39,13 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"app.kafka.enabled=false", "spring.kafka.listener.auto-startup=false"})
 class ChatServiceImplIT extends AbstractPostgresIntegrationTest {
 
+  private static final Path STORAGE_DIRECTORY = TestStorage.createFor(ChatServiceImplIT.class);
+
   @DynamicPropertySource
   static void configureDataSource(DynamicPropertyRegistry registry) {
     registerDatabase(registry, "messenger_chat_service_it");
+
+    registry.add("file.storage.location", () -> STORAGE_DIRECTORY.toString());
   }
 
   private static final Instant BASE_TIME =
@@ -64,6 +72,11 @@ class ChatServiceImplIT extends AbstractPostgresIntegrationTest {
     insertChatMember(chatId, firstUserId, "ADMIN", null);
     insertChatMember(chatId, secondUserId, "MEMBER", null);
     insertChatMember(chatId, thirdUserId, "MEMBER", null);
+  }
+
+  @AfterAll
+  static void cleanUpStorage() throws IOException {
+    TestStorage.deleteFor(ChatServiceImplIT.class);
   }
 
   // -------------------------------------------------------------------------

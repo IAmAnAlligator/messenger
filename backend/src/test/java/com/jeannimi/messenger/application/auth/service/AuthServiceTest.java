@@ -4,6 +4,7 @@ import static com.jeannimi.messenger.application.auth.AuthTokenConstants.REFRESH
 import static com.jeannimi.messenger.application.auth.dto.RotationResult.REUSE_DETECTED;
 import static com.jeannimi.messenger.application.auth.dto.RotationResult.ROTATED;
 import static com.jeannimi.messenger.domain.user.Role.USER;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -167,7 +168,10 @@ class AuthServiceTest {
 
     when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
 
-    when(handleGenerator.generate()).thenReturn(new Handle("abc1234"));
+    Handle handle = new Handle("abc1234");
+
+    when(handleGenerator.generate()).thenReturn(handle);
+    when(userRepository.existsByHandle(handle)).thenReturn(false);
 
     when(idGenerator.generate()).thenReturn(USER_UUID, TOKEN_UUID, SESSION_UUID);
 
@@ -568,6 +572,74 @@ class AuthServiceTest {
     assertThrows(IllegalArgumentException.class, () -> authService.logoutAll(null));
 
     verifyNoInteractions(refreshTokenRepository);
+  }
+
+  @Test
+  void register_shouldGenerateAnotherHandle_whenFirstHandleIsAlreadyTaken() {
+    String username = "Test User";
+
+    Handle takenHandle = new Handle("abc1234");
+    Handle availableHandle = new Handle("xyz9876");
+
+    when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
+
+    when(handleGenerator.generate()).thenReturn(takenHandle, availableHandle);
+
+    when(userRepository.existsByHandle(takenHandle)).thenReturn(true);
+    when(userRepository.existsByHandle(availableHandle)).thenReturn(false);
+
+    when(idGenerator.generate()).thenReturn(USER_UUID, TOKEN_UUID, SESSION_UUID);
+    when(passwordHashPort.hash(any(Password.class))).thenReturn(passwordHash);
+
+    when(tokenService.generateAccessToken(any(User.class))).thenReturn(ACCESS_TOKEN);
+    when(tokenService.generateRefreshToken(any(User.class))).thenReturn(REFRESH_TOKEN);
+    when(tokenService.extractExpiration(REFRESH_TOKEN)).thenReturn(EXPIRATION);
+
+    AuthResult result = authService.register(username, EMAIL, PASSWORD);
+
+    assertNotNull(result);
+    assertEquals(ACCESS_TOKEN, result.accessToken());
+    assertEquals(REFRESH_TOKEN, result.refreshToken());
+
+    ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+
+    verify(userRepository).save(userCaptor.capture());
+
+    assertEquals(availableHandle, userCaptor.getValue().getHandle());
+
+    verify(handleGenerator, times(2)).generate();
+    verify(userRepository).existsByHandle(takenHandle);
+    verify(userRepository).existsByHandle(availableHandle);
+
+    verify(userNotificationSettingsRepository).save(any(UserNotificationSettings.class));
+
+    verify(refreshTokenRepository).save(any(RefreshToken.class));
+  }
+
+  @Test
+  void register_shouldThrowConflictException_whenHandleGenerationAttemptsAreExhausted() {
+    Handle takenHandle = new Handle("abc1234");
+
+    when(userRepository.existsByEmail(EMAIL)).thenReturn(false);
+
+    when(handleGenerator.generate()).thenReturn(takenHandle);
+    when(userRepository.existsByHandle(takenHandle)).thenReturn(true);
+
+    assertThatThrownBy(() -> authService.register("Test User", EMAIL, PASSWORD))
+        .isInstanceOf(ConflictException.class)
+        .hasMessage("Unable to generate a unique handle. Please try again.");
+
+    verify(handleGenerator, times(5)).generate();
+    verify(userRepository, times(5)).existsByHandle(takenHandle);
+
+    verify(userRepository, never()).save(any(User.class));
+
+    verifyNoInteractions(
+        passwordHashPort,
+        tokenService,
+        idGenerator,
+        userNotificationSettingsRepository,
+        refreshTokenRepository);
   }
 
   // -------------------------------------------------------------------------

@@ -2,11 +2,17 @@ package com.jeannimi.messenger.adapter.in.scheduler;
 
 import com.jeannimi.messenger.application.file.service.OrphanFileCleanupService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(
+    prefix = "file-storage.cleanup",
+    name = "enabled",
+    havingValue = "true",
+    matchIfMissing = false)
 public class OrphanFileCleanupScheduler {
 
   private final OrphanFileCleanupService cleanupService;
@@ -14,9 +20,6 @@ public class OrphanFileCleanupScheduler {
 
   @Scheduled(fixedDelayString = "${file-storage.cleanup.interval}")
   public void cleanup() {
-
-    if (properties.enabled()) {
-      cleanupService.cleanupOrphanFiles(properties.orphanAge());
-    }
+    cleanupService.cleanupOrphanFiles(properties.orphanAge());
   }
 }

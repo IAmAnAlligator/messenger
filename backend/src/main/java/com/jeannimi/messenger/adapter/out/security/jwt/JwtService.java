@@ -46,6 +46,7 @@ public class JwtService implements TokenServicePort {
     Instant now = Instant.now();
 
     return Jwts.builder()
+        .id(UUID.randomUUID().toString())
         .subject(user.getId().value().toString())
         .claim(CLAIM_ROLE, user.getRole().name())
         .claim(CLAIM_TOKEN_TYPE, ACCESS_TOKEN_TYPE)
@@ -60,6 +61,7 @@ public class JwtService implements TokenServicePort {
     Instant now = Instant.now();
 
     return Jwts.builder()
+        .id(UUID.randomUUID().toString())
         .subject(user.getId().value().toString())
         .claim(CLAIM_TOKEN_TYPE, REFRESH_TOKEN_TYPE)
         .issuedAt(Date.from(now))

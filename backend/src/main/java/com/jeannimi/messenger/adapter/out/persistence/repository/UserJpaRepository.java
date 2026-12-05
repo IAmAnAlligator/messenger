@@ -31,4 +31,6 @@ public interface UserJpaRepository extends JpaRepository<UserJpaEntity, UUID> {
   Optional<UserJpaEntity> findByEmail_Value(String email);
 
   boolean existsByEmail_Value(String email);
+
+  boolean existsByHandle_Value(String value);
 }

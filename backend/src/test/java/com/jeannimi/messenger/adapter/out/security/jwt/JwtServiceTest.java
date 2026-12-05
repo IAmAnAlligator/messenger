@@ -4,6 +4,7 @@ import static com.jeannimi.messenger.application.auth.AuthTokenConstants.ACCESS_
 import static com.jeannimi.messenger.application.auth.AuthTokenConstants.REFRESH_TOKEN_TYPE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -212,12 +213,51 @@ class JwtServiceTest {
         () -> new JwtService("short-secret", ACCESS_EXPIRATION, REFRESH_EXPIRATION));
   }
 
+  @Test
+  void shouldGenerateUniqueRefreshTokensForSameUser() {
+    String firstToken = jwtService.generateRefreshToken(user);
+    String secondToken = jwtService.generateRefreshToken(user);
+
+    assertNotEquals(firstToken, secondToken);
+    assertNotEquals(extractJwtId(firstToken), extractJwtId(secondToken));
+  }
+
+  @Test
+  void shouldGenerateUniqueAccessTokensForSameUser() {
+    String firstToken = jwtService.generateAccessToken(user);
+    String secondToken = jwtService.generateAccessToken(user);
+
+    assertNotEquals(firstToken, secondToken);
+    assertNotEquals(extractJwtId(firstToken), extractJwtId(secondToken));
+  }
+
+  @Test
+  void shouldGenerateAccessTokenWithJwtId() {
+    String token = jwtService.generateAccessToken(user);
+
+    assertNotNull(extractJwtId(token));
+  }
+
+  @Test
+  void shouldGenerateRefreshTokenWithJwtId() {
+    String token = jwtService.generateRefreshToken(user);
+
+    assertNotNull(extractJwtId(token));
+  }
+
+  private String extractJwtId(String token) {
+    SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+
+    return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getId();
+  }
+
   private String createExpiredToken() {
     SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
 
     Instant now = Instant.now();
 
     return Jwts.builder()
+        .id(UUID.randomUUID().toString())
         .subject(user.getId().value().toString())
         .claim("role", user.getRole().name())
         .claim("token_type", ACCESS_TOKEN_TYPE)

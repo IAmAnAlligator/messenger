@@ -4,6 +4,7 @@ import com.jeannimi.messenger.adapter.out.persistence.entity.UserJpaEntity;
 import com.jeannimi.messenger.adapter.out.persistence.mapper.UserPersistenceMapper;
 import com.jeannimi.messenger.adapter.out.persistence.repository.UserJpaRepository;
 import com.jeannimi.messenger.application.port.out.repository.UserRepositoryPort;
+import com.jeannimi.messenger.domain.user.Handle;
 import com.jeannimi.messenger.domain.user.User;
 import com.jeannimi.messenger.domain.user.UserId;
 import java.util.List;
@@ -78,5 +79,10 @@ public class UserPersistenceAdapter implements UserRepositoryPort {
     return userJpaRepository.findAllById(uuidIds).stream()
         .map(userPersistenceMapper::toDomain)
         .toList();
+  }
+
+  @Override
+  public boolean existsByHandle(Handle handle) {
+    return userJpaRepository.existsByHandle_Value(handle.getValue());
   }
 }

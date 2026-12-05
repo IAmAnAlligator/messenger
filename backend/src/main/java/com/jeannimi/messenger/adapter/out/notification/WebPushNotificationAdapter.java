@@ -13,11 +13,17 @@ import lombok.extern.slf4j.Slf4j;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import org.apache.http.HttpResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(
+    prefix = "app.web-push",
+    name = "enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 public class WebPushNotificationAdapter implements WebPushNotificationPort {
 
   private static final int TTL_SECONDS = 3600;

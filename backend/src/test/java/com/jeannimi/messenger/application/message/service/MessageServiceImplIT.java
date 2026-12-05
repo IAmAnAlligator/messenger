@@ -17,15 +17,14 @@ import com.jeannimi.messenger.domain.chat.ChatId;
 import com.jeannimi.messenger.domain.exception.MessageException;
 import com.jeannimi.messenger.domain.message.MessageId;
 import com.jeannimi.messenger.domain.user.UserId;
+import com.jeannimi.messenger.support.TestStorage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -57,15 +56,7 @@ class MessageServiceImplIT extends AbstractPostgresIntegrationTest {
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
                   + "l2cAAAAASUVORK5CYII=");
 
-  private static final Path STORAGE_DIRECTORY = createStorageDirectory();
-
-  private static Path createStorageDirectory() {
-    try {
-      return Files.createTempDirectory("messenger-it-storage-");
-    } catch (IOException e) {
-      throw new IllegalStateException("Could not create temporary file storage directory", e);
-    }
-  }
+  private static final Path STORAGE_DIRECTORY = TestStorage.createFor(MessageServiceImplIT.class);
 
   @DynamicPropertySource
   static void configureEncryptionProperties(DynamicPropertyRegistry registry) {
@@ -102,15 +93,7 @@ class MessageServiceImplIT extends AbstractPostgresIntegrationTest {
 
   @AfterAll
   static void cleanUpStorage() throws IOException {
-    if (!Files.exists(STORAGE_DIRECTORY)) {
-      return;
-    }
-
-    try (var paths = Files.walk(STORAGE_DIRECTORY)) {
-      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-        Files.deleteIfExists(path);
-      }
-    }
+    TestStorage.deleteFor(MessageServiceImplIT.class);
   }
 
   // -------------------------------------------------------------------------

@@ -10,11 +10,17 @@ import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(
+    prefix = "app.notification.outbox",
+    name = "enabled",
+    havingValue = "true",
+    matchIfMissing = true)
 public class NotificationOutboxWorker {
 
   private static final int BATCH_SIZE = 50;

@@ -26,7 +26,8 @@ import org.springframework.test.context.TestPropertySource;
       "encryption.messages.keys[2]=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       "encryption.files.active-key-id=2",
       "encryption.files.keys[2]=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
-      "encryption.files.keys[3]=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+      "encryption.files.keys[3]=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+      "file-storage.cleanup.enabled=false"
     })
 class EncryptionIT {
 
