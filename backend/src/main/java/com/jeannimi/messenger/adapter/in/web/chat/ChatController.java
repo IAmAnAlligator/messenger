@@ -29,7 +29,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -55,14 +56,16 @@ public class ChatController {
   @GetMapping("/private-with/{userId}")
   public ChatDto findPrivateChat(
       @PathVariable UUID userId, @AuthenticationPrincipal CustomUserDetails user) {
+
     ChatResult result =
         chatService
             .findPrivateChat(user.id(), new UserId(userId))
             .orElseThrow(() -> new ChatNotFoundException("Private chat not found"));
+
     return toDto(result);
   }
 
-  // возвращать 201 при создании ресурса
+  @ResponseStatus(HttpStatus.CREATED)
   @PostMapping
   public ChatDto createGroupChat(
       @RequestBody @Valid ChatCreateRequest request,
@@ -98,35 +101,32 @@ public class ChatController {
     return toDto(result);
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @PostMapping("/{chatId}/members")
-  public ResponseEntity<Void> addMember(
+  public void addMember(
       @PathVariable UUID chatId,
       @RequestParam UUID userId,
       @AuthenticationPrincipal CustomUserDetails currentUser) {
 
     chatService.addMember(new ChatId(chatId), new UserId(userId), currentUser.id());
-
-    return ResponseEntity.ok().build();
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @DeleteMapping("/{chatId}/members/{userId}")
-  public ResponseEntity<Void> removeMember(
+  public void removeMember(
       @PathVariable UUID chatId,
       @PathVariable UUID userId,
       @AuthenticationPrincipal CustomUserDetails currentUser) {
 
     chatService.removeMember(new ChatId(chatId), new UserId(userId), currentUser.id());
-
-    return ResponseEntity.ok().build();
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @DeleteMapping("/{chatId}")
-  public ResponseEntity<Void> deleteChat(
+  public void deleteChat(
       @PathVariable UUID chatId, @AuthenticationPrincipal CustomUserDetails currentUser) {
 
     chatService.deleteChat(new ChatId(chatId), currentUser.id());
-
-    return ResponseEntity.noContent().build();
   }
 
   @GetMapping("/{chatId}/members")
@@ -138,17 +138,17 @@ public class ChatController {
     return results.stream().map(this::toDto).toList();
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @DeleteMapping("/{chatId}/leave")
-  public ResponseEntity<Void> leaveChat(
+  public void leaveChat(
       @PathVariable UUID chatId, @AuthenticationPrincipal CustomUserDetails currentUser) {
 
     chatService.leaveChat(new ChatId(chatId), currentUser.id());
-
-    return ResponseEntity.noContent().build();
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @PatchMapping("/{chatId}/name")
-  public ResponseEntity<Void> renameChat(
+  public void renameChat(
       @PathVariable UUID chatId,
       @RequestBody @Valid RenameChatRequest request,
       @AuthenticationPrincipal CustomUserDetails currentUser) {
@@ -156,8 +156,6 @@ public class ChatController {
     RenameChatCommand command = new RenameChatCommand(request.name());
 
     chatService.renameChat(new ChatId(chatId), command, currentUser.id());
-
-    return ResponseEntity.noContent().build();
   }
 
   @GetMapping("/{chatId}/members/{userId}/profile")

@@ -10,7 +10,6 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -29,8 +29,9 @@ public class WebPushSubscriptionController {
 
   private final WebPushSubscriptionUseCase webPushSubscriptionUseCase;
 
+  @ResponseStatus(HttpStatus.CREATED)
   @PostMapping
-  public ResponseEntity<WebPushSubscriptionResponse> register(
+  public WebPushSubscriptionResponse register(
       @AuthenticationPrincipal CustomUserDetails user,
       @Valid @RequestBody WebPushSubscriptionRequest request) {
 
@@ -38,7 +39,7 @@ public class WebPushSubscriptionController {
         webPushSubscriptionUseCase.register(
             user.id(), request.endpoint(), request.p256dh(), request.auth());
 
-    return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(result));
+    return toResponse(result);
   }
 
   @GetMapping
@@ -50,12 +51,12 @@ public class WebPushSubscriptionController {
         .toList();
   }
 
+  @ResponseStatus(HttpStatus.NO_CONTENT)
   @DeleteMapping
-  public ResponseEntity<Void> delete(
+  public void delete(
       @AuthenticationPrincipal CustomUserDetails user, @RequestParam @NotBlank String endpoint) {
-    webPushSubscriptionUseCase.delete(user.id(), endpoint);
 
-    return ResponseEntity.noContent().build();
+    webPushSubscriptionUseCase.delete(user.id(), endpoint);
   }
 
   private WebPushSubscriptionResponse toResponse(WebPushSubscriptionResult result) {

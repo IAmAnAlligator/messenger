@@ -24,7 +24,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,8 +49,11 @@ import org.springframework.test.web.servlet.MvcResult;
       "encryption.files.keys.1=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
       "app.web-push.enabled=false",
       "app.notification.outbox.enabled=false",
+      "spring.datasource.hikari.maximum-pool-size=2",
+      "spring.datasource.hikari.minimum-idle=0"
     })
 @AutoConfigureMockMvc
+// @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AuthControllerIT extends AbstractPostgresIntegrationTest {
 
   private static final Path STORAGE_DIRECTORY = TestStorage.createFor(AuthControllerIT.class);
@@ -68,8 +70,6 @@ class AuthControllerIT extends AbstractPostgresIntegrationTest {
   private static final String USERNAME = "Test User";
 
   @Autowired private MockMvc mockMvc;
-
-  @Autowired private JdbcTemplate jdbcTemplate;
 
   @DynamicPropertySource
   static void configureDataSource(DynamicPropertyRegistry registry) {

@@ -24,8 +24,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-@DataJpaTest(properties = {"spring.jpa.show-sql=false"})
+@DataJpaTest(
+    properties = {
+      "spring.jpa.show-sql=false",
+      "spring.datasource.hikari.maximum-pool-size=2",
+      "spring.datasource.hikari.minimum-idle=0"
+    })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+// @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ChatJpaRepositoryIT extends AbstractPostgresIntegrationTest {
 
   private static final Instant BASE_TIME =

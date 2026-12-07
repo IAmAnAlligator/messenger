@@ -10,12 +10,14 @@ import com.jeannimi.messenger.domain.user.UserId;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -27,6 +29,7 @@ public class PrivateMessageController {
   private final PrivateMessageService privateMessageService;
   private final FileUploadMapper fileUploadMapper;
 
+  @ResponseStatus(HttpStatus.CREATED)
   @PostMapping("/{recipientUserId}")
   public MessageDto sendMessage(
       @PathVariable UUID recipientUserId,
@@ -40,6 +43,7 @@ public class PrivateMessageController {
     return MessageDto.fromResult(result);
   }
 
+  @ResponseStatus(HttpStatus.CREATED)
   @PostMapping("/{recipientUserId}/file")
   public MessageDto sendFile(
       @PathVariable UUID recipientUserId,

@@ -37,7 +37,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
-    properties = {"app.kafka.enabled=false", "spring.kafka.listener.auto-startup=false"})
+    properties = {
+      "app.kafka.enabled=false",
+      "spring.kafka.listener.auto-startup=false",
+      "spring.datasource.hikari.maximum-pool-size=2",
+      "spring.datasource.hikari.minimum-idle=0"
+    })
+// @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class MessageServiceImplIT extends AbstractPostgresIntegrationTest {
 
   @DynamicPropertySource
