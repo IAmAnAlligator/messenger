@@ -42,6 +42,11 @@ public class KafkaConfig {
     return new NewTopic(KafkaTopics.CHAT_MESSAGE_DELETED, 1, (short) 1);
   }
 
+  @Bean
+  public NewTopic fileDeleteTopic() {
+    return new NewTopic(KafkaTopics.FILE_DELETE, 1, (short) 1);
+  }
+
   // =========================
   // DEAD LETTER TOPICS
   // =========================
@@ -64,6 +69,11 @@ public class KafkaConfig {
   @Bean
   public NewTopic chatMessageDeletedDltTopic() {
     return new NewTopic(KafkaTopics.CHAT_MESSAGE_DELETED + "-dlt", 1, (short) 1);
+  }
+
+  @Bean
+  public NewTopic fileDeleteDltTopic() {
+    return new NewTopic(KafkaTopics.FILE_DELETE + "-dlt", 1, (short) 1);
   }
 
   // =========================
