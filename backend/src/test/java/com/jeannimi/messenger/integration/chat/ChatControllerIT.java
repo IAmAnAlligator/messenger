@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jeannimi.messenger.AbstractPostgresIntegrationTest;
@@ -75,6 +76,212 @@ class ChatControllerIT extends AbstractPostgresIntegrationTest {
   @AfterAll
   static void cleanUpStorage() throws IOException {
     TestStorage.deleteFor(ChatControllerIT.class);
+  }
+
+  @Test
+  void getUserChatsShouldReturnLastMessageWithoutAttachment() throws Exception {
+    TestUser sender = registerUser("sender@example.com");
+    TestUser recipient = registerUser("recipient@example.com");
+
+    sendPrivateMessage(sender, recipient, "Test message");
+
+    MvcResult result =
+        mockMvc
+            .perform(get(CHATS_URL).header(HttpHeaders.AUTHORIZATION, bearer(sender.accessToken())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].lastMessage.content").value("Test message"))
+            .andExpect(jsonPath("$.content[0].lastMessage.sender.id").value(sender.id().toString()))
+            .andExpect(jsonPath("$.content[0].lastMessage.sender.username").value("Test User"))
+            .andExpect(jsonPath("$.content[0].lastMessage.attachment").doesNotExist())
+            .andReturn();
+
+    String response = result.getResponse().getContentAsString();
+
+    assertThat(com.jayway.jsonpath.JsonPath.<String>read(response, "$.content[0].lastMessage.id"))
+        .isNotBlank();
+
+    assertThat(
+            com.jayway.jsonpath.JsonPath.<String>read(
+                response, "$.content[0].lastMessage.createdAt"))
+        .isNotBlank();
+  }
+
+  @Test
+  void getMemberProfileShouldReturnMemberProfile() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+
+    UUID chatId = createGroup(admin, "Test Group", member1, member2);
+
+    mockMvc
+        .perform(
+            get(CHATS_URL + "/" + chatId + "/members/" + member1.id() + "/profile")
+                .header(HttpHeaders.AUTHORIZATION, bearer(admin.accessToken())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(member1.id().toString()))
+        .andExpect(jsonPath("$.username").value("Test User"))
+        .andExpect(jsonPath("$.handle").exists());
+  }
+
+  @Test
+  void getMemberProfileShouldReturnForbiddenForNonMember() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+    TestUser outsider = registerUser("outsider@example.com");
+
+    UUID chatId = createGroup(admin, "Test Group", member1, member2);
+
+    mockMvc
+        .perform(
+            get(CHATS_URL + "/" + chatId + "/members/" + member1.id() + "/profile")
+                .header(HttpHeaders.AUTHORIZATION, bearer(outsider.accessToken())))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void getMembersShouldReturnAllChatMembers() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+
+    UUID chatId = createGroup(admin, "Test Group", member1, member2);
+
+    mockMvc
+        .perform(
+            get(CHATS_URL + "/" + chatId + "/members")
+                .header(HttpHeaders.AUTHORIZATION, bearer(admin.accessToken())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$[?(@.user.id == '%s')].chatRole", admin.id()).value("ADMIN"))
+        .andExpect(jsonPath("$[?(@.user.id == '%s')].chatRole", member1.id()).value("MEMBER"))
+        .andExpect(jsonPath("$[?(@.user.id == '%s')].chatRole", member2.id()).value("MEMBER"));
+  }
+
+  @Test
+  void getMembersShouldReturnForbiddenForNonMember() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+    TestUser outsider = registerUser("outsider@example.com");
+
+    UUID chatId = createGroup(admin, "Test Group", member1, member2);
+
+    mockMvc
+        .perform(
+            get(CHATS_URL + "/" + chatId + "/members")
+                .header(HttpHeaders.AUTHORIZATION, bearer(outsider.accessToken())))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void findPrivateChatShouldReturnExistingPrivateChat() throws Exception {
+    TestUser sender = registerUser("sender@example.com");
+    TestUser recipient = registerUser("recipient@example.com");
+
+    sendPrivateMessage(sender, recipient, "Hello!");
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                get(CHATS_URL + "/private-with/" + recipient.id())
+                    .header(HttpHeaders.AUTHORIZATION, bearer(sender.accessToken())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.type").value("PRIVATE"))
+            .andExpect(jsonPath("$.id").exists())
+            .andExpect(jsonPath("$.members.length()").value(2))
+            .andReturn();
+
+    String chatId = readChatId(result.getResponse().getContentAsString());
+
+    assertThat(getChatType(UUID.fromString(chatId))).isEqualTo("PRIVATE");
+    assertThat(getMemberCount(UUID.fromString(chatId))).isEqualTo(2);
+  }
+
+  @Test
+  void findPrivateChatShouldReturnNotFoundWhenPrivateChatDoesNotExist() throws Exception {
+    TestUser sender = registerUser("sender@example.com");
+    TestUser recipient = registerUser("recipient@example.com");
+
+    mockMvc
+        .perform(
+            get(CHATS_URL + "/private-with/" + recipient.id())
+                .header(HttpHeaders.AUTHORIZATION, bearer(sender.accessToken())))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void getUserChatsShouldUseDefaultPageSizeWhenLimitIsNotProvided() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+
+    createGroup(admin, "First Group", member1, member2);
+    createGroup(admin, "Second Group", member1, member2);
+
+    mockMvc
+        .perform(get(CHATS_URL).header(HttpHeaders.AUTHORIZATION, bearer(admin.accessToken())))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content.length()").value(2))
+        .andExpect(jsonPath("$.hasNext").value(false));
+  }
+
+  @Test
+  void getUserChatsShouldReturnNextPageWhenCursorIsProvided() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+    TestUser member3 = registerUser("member3@example.com");
+    TestUser member4 = registerUser("member4@example.com");
+
+    UUID firstChatId = createGroup(admin, "First Group", member1, member2);
+    UUID secondChatId = createGroup(admin, "Second Group", member3, member4);
+
+    MvcResult firstPageResult =
+        mockMvc
+            .perform(
+                get(CHATS_URL)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(admin.accessToken()))
+                    .param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.hasNext").value(true))
+            .andExpect(jsonPath("$.nextCursor.cursorId").exists())
+            .andExpect(jsonPath("$.nextCursor.cursorTime").exists())
+            .andReturn();
+
+    String firstPage = firstPageResult.getResponse().getContentAsString();
+
+    String firstPageChatId = com.jayway.jsonpath.JsonPath.read(firstPage, "$.content[0].id");
+
+    String cursorId = com.jayway.jsonpath.JsonPath.read(firstPage, "$.nextCursor.cursorId");
+
+    String cursorTime = com.jayway.jsonpath.JsonPath.read(firstPage, "$.nextCursor.cursorTime");
+
+    assertThat(firstPageChatId).isIn(firstChatId.toString(), secondChatId.toString());
+
+    MvcResult secondPageResult =
+        mockMvc
+            .perform(
+                get(CHATS_URL)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(admin.accessToken()))
+                    .param("limit", "1")
+                    .param("cursorId", cursorId)
+                    .param("cursorTime", cursorTime))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.hasNext").value(false))
+            .andExpect(jsonPath("$.nextCursor").doesNotExist())
+            .andReturn();
+
+    String secondPageChatId =
+        com.jayway.jsonpath.JsonPath.read(
+            secondPageResult.getResponse().getContentAsString(), "$.content[0].id");
+
+    assertThat(secondPageChatId)
+        .isIn(firstChatId.toString(), secondChatId.toString())
+        .isNotEqualTo(firstPageChatId);
   }
 
   @Test
@@ -521,6 +728,24 @@ class ChatControllerIT extends AbstractPostgresIntegrationTest {
             Boolean.class,
             chatId,
             userId));
+  }
+
+  private void sendPrivateMessage(TestUser sender, TestUser recipient, String content)
+      throws Exception {
+
+    mockMvc
+        .perform(
+            post("/api/private-messages/" + recipient.id())
+                .header(HttpHeaders.AUTHORIZATION, bearer(sender.accessToken()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                  {
+                    "content": "%s"
+                  }
+                  """
+                        .formatted(content)))
+        .andExpect(status().isCreated());
   }
 
   private record TestUser(UUID id, String accessToken) {}

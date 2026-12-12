@@ -5,8 +5,8 @@ import com.jeannimi.messenger.application.exception.ForbiddenException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.simp.annotation.SendToUser;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
 @Slf4j
@@ -18,10 +18,12 @@ public class WebSocketExceptionHandler {
   public WebSocketErrorResponse handleValidation(MethodArgumentNotValidException ex) {
 
     String message =
-        ex.getBindingResult().getFieldErrors().stream()
-            .findFirst()
-            .map(DefaultMessageSourceResolvable::getDefaultMessage)
-            .orElse("Validation error");
+        ex.getBindingResult() == null
+            ? "Validation error"
+            : ex.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(DefaultMessageSourceResolvable::getDefaultMessage)
+                .orElse("Validation error");
 
     log.error("WebSocket validation error: {}", ex.getMessage(), ex);
 

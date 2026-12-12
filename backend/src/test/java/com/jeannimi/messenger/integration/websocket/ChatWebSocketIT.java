@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeannimi.messenger.AbstractPostgresIntegrationTest;
 import com.jeannimi.messenger.adapter.in.security.websocket.WsUserPrincipal;
+import com.jeannimi.messenger.adapter.in.websocket.dto.DeleteMessageCommand;
 import com.jeannimi.messenger.adapter.in.websocket.dto.ReadMessageCommand;
 import com.jeannimi.messenger.adapter.in.websocket.dto.SendMessageCommand;
 import com.jeannimi.messenger.domain.user.UserId;
@@ -38,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.Message;
@@ -148,6 +150,90 @@ class ChatWebSocketIT extends AbstractPostgresIntegrationTest {
   @AfterAll
   static void cleanUpStorage() throws IOException {
     TestStorage.deleteFor(ChatWebSocketIT.class);
+  }
+
+  @Autowired private ApplicationContext applicationContext;
+
+  @Test
+  void shouldSendValidationErrorWhenMessageContentIsBlank() throws Exception {
+    TestUser user = registerUser("validation@example.com");
+
+    StompSession session = connect(user.accessToken());
+
+    BlockingQueue<JsonNode> errors = new LinkedBlockingQueue<>();
+
+    subscribe(session, "/user/queue/errors", errors);
+    awaitSubscription("/queue/errors", new UserId(user.id()));
+
+    send(session, "/app/chat.send", new SendMessageCommand(UUID.randomUUID(), " "));
+
+    JsonNode error = errors.poll(MESSAGE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+    assertThat(error).isNotNull();
+    assertThat(error.path("message").asText()).isEqualTo("Content is required");
+  }
+
+  @Test
+  void shouldReturnOnlinePresenceForUserWithPrivateChat() throws Exception {
+    TestUser requester = registerUser("requester@example.com");
+    TestUser target = registerUser("target@example.com");
+
+    createPrivateChat(requester, target);
+
+    connect(target.accessToken());
+
+    StompSession requesterSession = connect(requester.accessToken());
+
+    BlockingQueue<JsonNode> presenceUpdates = new LinkedBlockingQueue<>();
+
+    subscribe(requesterSession, "/app/presence/user/" + target.id(), presenceUpdates);
+
+    JsonNode presence = presenceUpdates.poll(MESSAGE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+    assertThat(presence).isNotNull();
+    assertThat(presence.path("userId").asText()).isEqualTo(target.id().toString());
+    assertThat(presence.path("online").asBoolean()).isTrue();
+  }
+
+  @Test
+  void shouldDeleteMessageAndPublishDeletedEvent() throws Exception {
+    TestUser admin = registerUser("admin@example.com");
+    TestUser member1 = registerUser("member1@example.com");
+    TestUser member2 = registerUser("member2@example.com");
+
+    UUID chatId = createGroup(admin, member1, member2);
+
+    StompSession sender = connect(admin.accessToken());
+    StompSession receiver = connect(member1.accessToken());
+
+    String destination = "/topic/chat/" + chatId;
+
+    BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
+
+    subscribe(receiver, destination, events);
+    awaitSubscription(destination, new UserId(member1.id()));
+
+    send(sender, "/app/chat.send", new SendMessageCommand(chatId, "Message to delete"));
+
+    JsonNode createdEvent = events.poll(MESSAGE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+    assertThat(createdEvent).isNotNull();
+    assertThat(createdEvent.path("type").asText()).isEqualTo("MESSAGE_CREATED");
+
+    UUID messageId = UUID.fromString(createdEvent.path("payload").path("id").asText());
+
+    send(sender, "/app/chat.delete", new DeleteMessageCommand(chatId, messageId));
+
+    JsonNode deletedEvent = awaitEvent(events, "MESSAGE_DELETED");
+
+    assertThat(deletedEvent).isNotNull();
+    assertThat(deletedEvent.path("type").asText()).isEqualTo("MESSAGE_DELETED");
+    assertThat(deletedEvent.path("payload").path("messageId").asText())
+        .isEqualTo(messageId.toString());
+
+    await()
+        .atMost(Duration.ofSeconds(5))
+        .untilAsserted(() -> assertThat(messageExists(messageId)).isFalse());
   }
 
   @Test
@@ -615,6 +701,51 @@ class ChatWebSocketIT extends AbstractPostgresIntegrationTest {
         Object payload, MessageHeaders headers, Object conversionHint) {
       return payload.toString().getBytes(StandardCharsets.UTF_8);
     }
+  }
+
+  private void createPrivateChat(TestUser sender, TestUser recipient) throws Exception {
+    mockMvc
+        .perform(
+            post("/api/private-messages/" + recipient.id())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + sender.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                  {
+                    "content": "Private chat test message"
+                  }
+                  """))
+        .andExpect(status().isCreated());
+  }
+
+  private JsonNode awaitEvent(BlockingQueue<JsonNode> events, String expectedType)
+      throws InterruptedException {
+
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(MESSAGE_TIMEOUT_SECONDS);
+
+    while (System.nanoTime() < deadline) {
+      long remaining = deadline - System.nanoTime();
+
+      JsonNode event = events.poll(remaining, TimeUnit.NANOSECONDS);
+
+      if (event == null) {
+        break;
+      }
+
+      if (expectedType.equals(event.path("type").asText())) {
+        return event;
+      }
+    }
+
+    return null;
+  }
+
+  private boolean messageExists(UUID messageId) {
+    Integer count =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM messages WHERE id = ?", Integer.class, messageId);
+
+    return count != null && count > 0;
   }
 
   private record TestUser(UUID id, String accessToken) {}

@@ -73,7 +73,17 @@ public class ChatServiceImpl implements ChatService {
 
     String privateKey = Chat.buildPrivateKey(currentUserId, otherUserId);
 
-    return chatRepository.findByPrivateKey(privateKey).map(this::toResult);
+    return chatRepository
+        .findByPrivateKey(privateKey)
+        .map(
+            chat -> {
+              ChatListData data =
+                  messageRepository.findChatListData(currentUserId, List.of(chat.getId())).stream()
+                      .findFirst()
+                      .orElse(null);
+
+              return toResult(chat, data);
+            });
   }
 
   @Override
