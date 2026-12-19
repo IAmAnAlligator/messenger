@@ -1,6 +1,7 @@
 package com.jeannimi.messenger.adapter.in.web.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,18 +19,24 @@ import com.jeannimi.messenger.domain.exception.MessageException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class GlobalExceptionHandlerTest {
 
@@ -140,7 +147,7 @@ class GlobalExceptionHandlerTest {
 
     ResponseEntity<ErrorResponse> response = handler.handleValidation(exception);
 
-    assertResponse(response, HttpStatus.BAD_REQUEST, "username: must not be blank");
+    assertResponse(response, HttpStatus.BAD_REQUEST, "Field username: must not be blank");
   }
 
   @Test
@@ -265,6 +272,61 @@ class GlobalExceptionHandlerTest {
     assertResponse(response, HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
   }
 
+  @Test
+  void shouldHandleMethodArgumentTypeMismatchForUuid() {
+    MethodArgumentTypeMismatchException exception = mock(MethodArgumentTypeMismatchException.class);
+
+    doReturn(UUID.class).when(exception).getRequiredType();
+    when(exception.getName()).thenReturn("chatId");
+
+    ResponseEntity<ErrorResponse> response = handler.handleMethodArgumentTypeMismatch(exception);
+
+    assertResponse(response, HttpStatus.BAD_REQUEST, "Invalid UUID format for parameter: chatId");
+  }
+
+  @Test
+  void shouldHandleMethodArgumentTypeMismatchForNonUuid() {
+    MethodArgumentTypeMismatchException exception = mock(MethodArgumentTypeMismatchException.class);
+
+    doReturn(Long.class).when(exception).getRequiredType();
+    when(exception.getName()).thenReturn("page");
+
+    ResponseEntity<ErrorResponse> response = handler.handleMethodArgumentTypeMismatch(exception);
+
+    assertResponse(response, HttpStatus.BAD_REQUEST, "Invalid value for parameter: page");
+  }
+
+  @Test
+  void shouldHandleMissingServletRequestPartException() {
+    MissingServletRequestPartException exception = new MissingServletRequestPartException("file");
+
+    ResponseEntity<ErrorResponse> response = handler.handleMissingServletRequestPart(exception);
+
+    assertResponse(response, HttpStatus.BAD_REQUEST, "Required request part 'file' is missing");
+  }
+
+  @Test
+  void shouldHandleMissingServletRequestParameterException() {
+    MissingServletRequestParameterException exception =
+        new MissingServletRequestParameterException("chatId", "UUID");
+
+    ResponseEntity<ErrorResponse> response =
+        handler.handleMissingServletRequestParameter(exception);
+
+    assertResponse(
+        response, HttpStatus.BAD_REQUEST, "Required request parameter 'chatId' is missing");
+  }
+
+  @Test
+  void shouldHandleNoResourceFoundException() {
+    NoResourceFoundException exception =
+        new NoResourceFoundException(HttpMethod.GET, "api/unknown", "");
+
+    ResponseEntity<ErrorResponse> response = handler.handleNoResourceFound(exception);
+
+    assertResponse(response, HttpStatus.NOT_FOUND, exception.getMessage());
+  }
+
   private void assertChatError(ChatError error, HttpStatus expectedStatus) {
     ChatException exception = new ChatException(error, "Chat error");
 
@@ -290,6 +352,6 @@ class GlobalExceptionHandlerTest {
     assertThat(response.getBody().getMessage()).isEqualTo(expectedMessage);
     assertThat(response.getBody().getStatus()).isEqualTo(expectedStatus.value());
     assertThat(response.getBody().getTimestamp()).isNotNull();
-    assertThat(response.getBody().getTimestamp()).isBeforeOrEqualTo(LocalDateTime.now());
+    assertThat(response.getBody().getTimestamp()).isBeforeOrEqualTo(Instant.now());
   }
 }

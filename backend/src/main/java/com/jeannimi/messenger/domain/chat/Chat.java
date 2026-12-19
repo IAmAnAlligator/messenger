@@ -61,7 +61,7 @@ public final class Chat {
 
   private void validateState() {
 
-    validateUniqueMembers();
+    validateUniqueMembers(members);
 
     switch (type) {
       case GROUP -> validateGroup();
@@ -107,12 +107,10 @@ public final class Chat {
     }
   }
 
-  private void validateUniqueMembers() {
-
+  private static void validateUniqueMembers(Iterable<ChatMember> members) {
     Set<UserId> userIds = new HashSet<>();
 
     for (ChatMember member : members) {
-
       Objects.requireNonNull(member, "Chat member");
 
       if (!userIds.add(member.getUserId())) {
@@ -141,15 +139,7 @@ public final class Chat {
           "Group cannot contain more than " + ChatConstants.MAX_GROUP_MEMBERS + " members");
     }
 
-    Set<UserId> userIds = new HashSet<>();
-
-    for (ChatMember member : members) {
-      Objects.requireNonNull(member, "Chat member");
-
-      if (!userIds.add(member.getUserId())) {
-        throw new ChatException(ChatError.USER_ALREADY_IN_CHAT, "Duplicate user in chat");
-      }
-    }
+    validateUniqueMembers(members);
 
     Instant now = Instant.now();
 

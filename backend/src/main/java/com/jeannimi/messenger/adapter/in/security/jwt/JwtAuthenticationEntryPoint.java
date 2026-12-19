@@ -4,7 +4,7 @@ import com.jeannimi.messenger.adapter.in.web.exception.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.AuthenticationException;
@@ -27,8 +27,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
     response.setContentType("application/json;charset=UTF-8");
 
     ErrorResponse error =
-        new ErrorResponse(
-            ex.getMessage(), HttpServletResponse.SC_UNAUTHORIZED, LocalDateTime.now());
+        new ErrorResponse(ex.getMessage(), HttpServletResponse.SC_UNAUTHORIZED, Instant.now());
 
     objectMapper.writeValue(response.getOutputStream(), error);
   }

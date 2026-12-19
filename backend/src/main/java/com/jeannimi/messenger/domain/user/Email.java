@@ -27,7 +27,8 @@ public final class Email {
     }
 
     if (value.length() > MAX_EMAIL_LENGTH) {
-      throw new IllegalArgumentException("Email must not exceed 255 characters");
+      throw new IllegalArgumentException(
+          "Email must not exceed " + MAX_EMAIL_LENGTH + " characters");
     }
 
     if (!EMAIL_PATTERN.matcher(value).matches()) {
