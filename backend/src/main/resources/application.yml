@@ -1,3 +1,9 @@
+info:
+  app:
+    name: Messenger
+    description: Group messenger with Spring Boot, Kafka and WebSocket
+    version: 0.0.1-SNAPSHOT
+
 spring:
   application:
     name: messenger
@@ -120,3 +126,29 @@ app:
   auth:
     cookie:
       secure: ${AUTH_COOKIE_SECURE:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - metrics
+          - prometheus
+
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
