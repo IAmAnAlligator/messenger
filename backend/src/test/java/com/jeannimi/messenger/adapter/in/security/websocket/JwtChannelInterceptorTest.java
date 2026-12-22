@@ -256,6 +256,31 @@ class JwtChannelInterceptorTest {
     verifyNoInteractions(chatService, userPresenceService, presenceBroadcaster);
   }
 
+  @Test
+  void shouldPropagateExceptionWhenSessionRegistrationFails() {
+    String sessionId = "session-123";
+
+    StompHeaderAccessor accessor = createAccessor(StompCommand.CONNECT);
+    accessor.setSessionId(sessionId);
+    accessor.setNativeHeader("Authorization", "Bearer " + ACCESS_TOKEN);
+
+    Message<?> message = createMessage(accessor);
+
+    mockValidAccessToken();
+
+    IllegalStateException exception = new IllegalStateException("Session registration failed");
+
+    when(userPresenceService.registerSession(sessionId, USER_ID)).thenThrow(exception);
+
+    IllegalStateException result =
+        assertThrows(IllegalStateException.class, () -> interceptor.preSend(message, channel));
+
+    assertSame(exception, result);
+
+    verify(userPresenceService).registerSession(sessionId, USER_ID);
+    verifyNoInteractions(presenceBroadcaster, chatService);
+  }
+
   // ---------------------------------------------------------------------------
   // SUBSCRIBE: chat destinations
   // ---------------------------------------------------------------------------
@@ -298,7 +323,82 @@ class JwtChannelInterceptorTest {
 
     Message<?> message = createMessage(accessor);
 
-    assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(message, channel));
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectChatSubscriptionWhenDestinationHasInvalidStructure() {
+    StompHeaderAccessor accessor =
+        createSubscribeAccessor("/topic/chat/" + CHAT_ID.value() + "/extra", USER_ID);
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  // ---------------------------------------------------------------------------
+  // SUBSCRIBE: user chat destinations
+  // ---------------------------------------------------------------------------
+
+  @Test
+  void shouldAllowUserChatSubscriptionWhenUserSubscribesToOwnDestination() {
+    String destination = "/topic/user/" + USER_ID.value() + "/chats";
+
+    StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertSame(message, result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectUserChatSubscriptionWhenUserSubscribesToAnotherUserDestination() {
+    String destination = "/topic/user/" + TARGET_USER_ID.value() + "/chats";
+
+    StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectUserChatSubscriptionWhenTargetUserIdIsInvalid() {
+    StompHeaderAccessor accessor = createSubscribeAccessor("/topic/user/invalid-id/chats", USER_ID);
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectUserChatSubscriptionWhenDestinationHasInvalidStructure() {
+    StompHeaderAccessor accessor =
+        createSubscribeAccessor("/topic/user/" + USER_ID.value() + "/messages", USER_ID);
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
 
     verifyNoInteractions(chatService);
   }
@@ -312,7 +412,6 @@ class JwtChannelInterceptorTest {
     String destination = "/topic/presence/user/" + TARGET_USER_ID.value();
 
     StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     when(chatService.findPrivateChat(USER_ID, TARGET_USER_ID))
@@ -330,7 +429,6 @@ class JwtChannelInterceptorTest {
     String destination = "/topic/presence/user/" + TARGET_USER_ID.value();
 
     StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     when(chatService.findPrivateChat(USER_ID, TARGET_USER_ID)).thenReturn(Optional.empty());
@@ -347,7 +445,6 @@ class JwtChannelInterceptorTest {
     String destination = "/topic/presence/user/" + USER_ID.value();
 
     StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     Message<?> result = interceptor.preSend(message, channel);
@@ -385,45 +482,133 @@ class JwtChannelInterceptorTest {
     verifyNoInteractions(chatService);
   }
 
+  @Test
+  void shouldAllowAppPresenceSubscriptionWhenPrivateChatExists() {
+    String destination = "/app/presence/user/" + TARGET_USER_ID.value();
+
+    StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    when(chatService.findPrivateChat(USER_ID, TARGET_USER_ID))
+        .thenReturn(Optional.of(mock(ChatResult.class)));
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertSame(message, result);
+
+    verify(chatService).findPrivateChat(USER_ID, TARGET_USER_ID);
+  }
+
+  @Test
+  void shouldRejectAppPresenceSubscriptionWhenPrivateChatDoesNotExist() {
+    String destination = "/app/presence/user/" + TARGET_USER_ID.value();
+
+    StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    when(chatService.findPrivateChat(USER_ID, TARGET_USER_ID)).thenReturn(Optional.empty());
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verify(chatService).findPrivateChat(USER_ID, TARGET_USER_ID);
+  }
+
+  @Test
+  void shouldRejectAppPresenceSubscriptionToOwnPresence() {
+    String destination = "/app/presence/user/" + USER_ID.value();
+
+    StompHeaderAccessor accessor = createSubscribeAccessor(destination, USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectAppPresenceSubscriptionWhenTargetUserIdIsInvalid() {
+    StompHeaderAccessor accessor =
+        createSubscribeAccessor("/app/presence/user/invalid-id", USER_ID);
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectAppPresenceSubscriptionWhenDestinationHasInvalidStructure() {
+    StompHeaderAccessor accessor =
+        createSubscribeAccessor("/app/presence/" + TARGET_USER_ID.value(), USER_ID);
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
   // ---------------------------------------------------------------------------
-  // SUBSCRIBE: other destinations
+  // SUBSCRIBE: public destinations
   // ---------------------------------------------------------------------------
 
   @Test
-  void shouldAllowPublicChatDeletedDestination() {
+  void shouldRejectPublicChatDeletedDestination() {
     StompHeaderAccessor accessor = createSubscribeAccessor("/topic/chat.deleted", USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     Message<?> result = interceptor.preSend(message, channel);
 
-    assertSame(message, result);
+    assertNull(result);
 
     verifyNoInteractions(chatService);
   }
 
   @Test
-  void shouldAllowPublicChatCreatedDestination() {
+  void shouldRejectPublicChatCreatedDestination() {
     StompHeaderAccessor accessor = createSubscribeAccessor("/topic/chat.created", USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     Message<?> result = interceptor.preSend(message, channel);
 
-    assertSame(message, result);
+    assertNull(result);
+
+    verifyNoInteractions(chatService);
+  }
+
+  // ---------------------------------------------------------------------------
+  // SUBSCRIBE: unknown destinations
+  // ---------------------------------------------------------------------------
+
+  @Test
+  void shouldRejectUnknownTopicDestinationWhenPrincipalExists() {
+    StompHeaderAccessor accessor = createSubscribeAccessor("/topic/notifications", USER_ID);
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
 
     verifyNoInteractions(chatService);
   }
 
   @Test
-  void shouldAllowOtherDestinationWhenPrincipalExists() {
-    StompHeaderAccessor accessor = createSubscribeAccessor("/topic/notifications", USER_ID);
-
+  void shouldRejectUnknownQueueDestinationWhenPrincipalExists() {
+    StompHeaderAccessor accessor = createSubscribeAccessor("/queue/notifications", USER_ID);
     Message<?> message = createMessage(accessor);
 
     Message<?> result = interceptor.preSend(message, channel);
 
-    assertSame(message, result);
+    assertNull(result);
 
     verifyNoInteractions(chatService);
   }
@@ -431,7 +616,6 @@ class JwtChannelInterceptorTest {
   @Test
   void shouldRejectSubscribeWhenPrincipalIsMissing() {
     StompHeaderAccessor accessor = createAccessor(StompCommand.SUBSCRIBE);
-
     accessor.setDestination("/topic/chat/" + CHAT_ID.value());
 
     Message<?> message = createMessage(accessor);
@@ -462,7 +646,6 @@ class JwtChannelInterceptorTest {
   @Test
   void shouldRejectSubscribeWhenDestinationIsNull() {
     StompHeaderAccessor accessor = createSubscribeAccessor(null, USER_ID);
-
     Message<?> message = createMessage(accessor);
 
     Message<?> result = interceptor.preSend(message, channel);
@@ -470,6 +653,58 @@ class JwtChannelInterceptorTest {
     assertNull(result);
 
     verifyNoInteractions(chatService);
+  }
+
+  @Test
+  void shouldRejectSubscriptionWhenAuthenticationContainsUnexpectedPrincipal() {
+    Authentication authentication =
+        new UsernamePasswordAuthenticationToken("unexpected-principal", null, List.of());
+
+    StompHeaderAccessor accessor = createAccessor(StompCommand.SUBSCRIBE);
+    accessor.setUser(authentication);
+    accessor.setDestination("/topic/chat/" + CHAT_ID.value());
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
+  }
+
+  @Test
+  void shouldRejectSubscriptionWhenAuthenticationPrincipalIsNull() {
+    Authentication authentication = mock(Authentication.class);
+    when(authentication.getPrincipal()).thenReturn(null);
+
+    StompHeaderAccessor accessor = createAccessor(StompCommand.SUBSCRIBE);
+    accessor.setUser(authentication);
+    accessor.setDestination("/topic/chat/" + CHAT_ID.value());
+
+    Message<?> message = createMessage(accessor);
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertNull(result);
+
+    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
+  }
+
+  @Test
+  void shouldReturnMessageWhenStompCommandIsNull() {
+    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+    accessor.setHeader("stompCommand", null);
+
+    Message<?> message = createMessage(accessor);
+
+    assertNull(accessor.getCommand());
+
+    Message<?> result = interceptor.preSend(message, channel);
+
+    assertSame(message, result);
+
+    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
   }
 
   // ---------------------------------------------------------------------------
@@ -489,7 +724,6 @@ class JwtChannelInterceptorTest {
   }
 
   private StompHeaderAccessor createSubscribeAccessor(String destination, UserId userId) {
-
     StompHeaderAccessor accessor = createAccessor(StompCommand.SUBSCRIBE);
 
     accessor.setDestination(destination);
@@ -501,85 +735,6 @@ class JwtChannelInterceptorTest {
     accessor.setUser(authentication);
 
     return accessor;
-  }
-
-  @Test
-  void shouldRejectSubscriptionWhenAuthenticationContainsUnexpectedPrincipal() {
-    Authentication authentication =
-        new UsernamePasswordAuthenticationToken("unexpected-principal", null, List.of());
-
-    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-
-    accessor.setUser(authentication);
-    accessor.setDestination("/topic/chat/" + CHAT_ID.value());
-
-    Message<?> message = createMessage(accessor);
-
-    Message<?> result = interceptor.preSend(message, channel);
-
-    assertNull(result);
-
-    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
-  }
-
-  @Test
-  void shouldRejectSubscriptionWhenAuthenticationPrincipalIsNull() {
-    Authentication authentication = mock(Authentication.class);
-    when(authentication.getPrincipal()).thenReturn(null);
-
-    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-
-    accessor.setUser(authentication);
-    accessor.setDestination("/topic/chat/" + CHAT_ID.value());
-
-    Message<?> message = createMessage(accessor);
-
-    Message<?> result = interceptor.preSend(message, channel);
-
-    assertNull(result);
-
-    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
-  }
-
-  @Test
-  void shouldThrowExceptionWhenChatDestinationHasInvalidStructure() {
-    WsUserPrincipal principal = new WsUserPrincipal(USER_ID);
-
-    Authentication authentication =
-        new UsernamePasswordAuthenticationToken(principal, null, List.of());
-
-    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-
-    accessor.setUser(authentication);
-    accessor.setDestination("/topic/chat/" + CHAT_ID.value() + "/extra");
-
-    Message<?> message = createMessage(accessor);
-
-    IllegalArgumentException exception =
-        assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(message, channel));
-
-    assertEquals("Invalid chat destination", exception.getMessage());
-
-    verifyNoInteractions(tokenService, userPresenceService, presenceBroadcaster);
-
-    verifyNoInteractions(chatService);
-  }
-
-  @Test
-  void shouldReturnMessageWhenStompCommandIsNull() {
-    StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
-
-    accessor.setHeader("stompCommand", null);
-
-    Message<?> message = createMessage(accessor);
-
-    assertNull(accessor.getCommand());
-
-    Message<?> result = interceptor.preSend(message, channel);
-
-    assertSame(message, result);
-
-    verifyNoInteractions(tokenService, chatService, userPresenceService, presenceBroadcaster);
   }
 
   private Message<?> createMessage(StompHeaderAccessor accessor) {

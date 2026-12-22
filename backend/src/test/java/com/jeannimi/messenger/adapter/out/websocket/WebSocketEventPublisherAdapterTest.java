@@ -3,10 +3,12 @@ package com.jeannimi.messenger.adapter.out.websocket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -158,13 +160,12 @@ class WebSocketEventPublisherAdapterTest {
       adapter.publish(EventType.CHAT_CREATED, event);
 
       verify(messagingTemplate)
-          .convertAndSend(eq("/topic/chat.created"), any(WebSocketEvent.class));
-
-      verify(messagingTemplate)
           .convertAndSend(eq(userDestination(userId)), any(WebSocketEvent.class));
 
       verify(messagingTemplate)
           .convertAndSend(eq(userDestination(secondUserId)), any(WebSocketEvent.class));
+
+      verify(messagingTemplate, times(2)).convertAndSend(anyString(), any(WebSocketEvent.class));
     }
   }
 
@@ -188,13 +189,12 @@ class WebSocketEventPublisherAdapterTest {
           .convertAndSend(eq("/topic/chat/" + chatId.value()), any(WebSocketEvent.class));
 
       verify(messagingTemplate)
-          .convertAndSend(eq("/topic/chat.deleted"), any(WebSocketEvent.class));
-
-      verify(messagingTemplate)
           .convertAndSend(eq(userDestination(userId)), any(WebSocketEvent.class));
 
       verify(messagingTemplate)
           .convertAndSend(eq(userDestination(secondUserId)), any(WebSocketEvent.class));
+
+      verify(messagingTemplate, times(3)).convertAndSend(anyString(), any(WebSocketEvent.class));
     }
   }
 

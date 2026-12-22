@@ -82,7 +82,7 @@ public class WebSocketEventPublisherAdapter implements RealtimeEventPublisherPor
     ChatCreatedWebSocketDto payload = ChatCreatedWebSocketDto.from(event);
     WebSocketEvent<ChatCreatedWebSocketDto> webSocketEvent =
         WebSocketEvent.of(EventType.CHAT_CREATED, payload);
-    messagingTemplate.convertAndSend("/topic/chat.created", webSocketEvent);
+
     sendToUsers(event.memberIds(), webSocketEvent);
   }
 
@@ -90,8 +90,8 @@ public class WebSocketEventPublisherAdapter implements RealtimeEventPublisherPor
     ChatDeletedWebSocketDto payload = ChatDeletedWebSocketDto.from(event);
     WebSocketEvent<ChatDeletedWebSocketDto> webSocketEvent =
         WebSocketEvent.of(EventType.CHAT_DELETED, payload);
+
     sendToChat(event.chatId(), webSocketEvent);
-    messagingTemplate.convertAndSend("/topic/chat.deleted", webSocketEvent);
     sendToUsers(event.recipientUserIds(), webSocketEvent);
   }
 

@@ -32,6 +32,8 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
   private static final String BEARER_PREFIX = "Bearer ";
 
+  private static final String USER_ERRORS_DESTINATION = "/user/queue/errors";
+
   private final TokenServicePort tokenService;
   private final ChatService chatService;
   private final UserPresenceService userPresenceService;
@@ -73,37 +75,6 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     return message;
   }
 
-  private String getToken(StompHeaderAccessor accessor) {
-
-    try {
-      return extractToken(accessor);
-    } catch (IllegalArgumentException e) {
-      log.warn("WS CONNECT missing/invalid token");
-      throw e;
-    }
-  }
-
-  private UserId getUserId(String token) {
-
-    if (!tokenService.isTokenValid(token)) {
-      throw new IllegalArgumentException("Invalid or expired JWT");
-    }
-
-    String tokenType = tokenService.extractTokenType(token);
-
-    if (!ACCESS_TOKEN_TYPE.equals(tokenType)) {
-      throw new IllegalArgumentException("Invalid token type");
-    }
-
-    UserId userId = tokenService.extractUserId(token);
-
-    if (userId == null) {
-      throw new IllegalArgumentException("JWT does not contain user id");
-    }
-
-    return userId;
-  }
-
   private void handleConnect(StompHeaderAccessor accessor) {
 
     String token = getToken(accessor);
@@ -131,6 +102,37 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     log.info("WS CONNECTED userId={} sessionId={}", userId, sessionId);
   }
 
+  private String getToken(StompHeaderAccessor accessor) {
+
+    try {
+      return extractToken(accessor);
+    } catch (IllegalArgumentException exception) {
+      log.warn("WS CONNECT missing/invalid token");
+      throw exception;
+    }
+  }
+
+  private UserId getUserId(String token) {
+
+    if (!tokenService.isTokenValid(token)) {
+      throw new IllegalArgumentException("Invalid or expired JWT");
+    }
+
+    String tokenType = tokenService.extractTokenType(token);
+
+    if (!ACCESS_TOKEN_TYPE.equals(tokenType)) {
+      throw new IllegalArgumentException("Invalid token type");
+    }
+
+    UserId userId = tokenService.extractUserId(token);
+
+    if (userId == null) {
+      throw new IllegalArgumentException("JWT does not contain user id");
+    }
+
+    return userId;
+  }
+
   private boolean handleSubscribe(StompHeaderAccessor accessor) {
 
     WsUserPrincipal principal = extractPrincipal(accessor);
@@ -144,35 +146,80 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     }
 
     if (destination == null) {
+      log.warn("WS SUBSCRIBE without destination userId={}", principal.userId());
       return false;
     }
 
-    if (isPublicDestination(destination)) {
+    if (USER_ERRORS_DESTINATION.equals(destination)) {
       return true;
+    }
+
+    if (isUserChatDestination(destination)) {
+      return isUserChatSubscriptionAllowed(destination, principal);
     }
 
     if (isPresenceDestination(destination)) {
       return isPresenceSubscriptionAllowed(destination, principal);
     }
 
-    if (!isChatDestination(destination)) {
-      return true;
+    if (isChatDestination(destination)) {
+      return isChatSubscriptionAllowed(destination, principal);
     }
 
-    return isChatSubscriptionAllowed(destination, principal);
+    log.warn(
+        "WS SUBSCRIBE denied: unsupported destination={} userId={}",
+        destination,
+        principal.userId());
+
+    return false;
   }
 
-  private boolean isPublicDestination(String destination) {
+  private boolean isUserChatDestination(String destination) {
+    return destination.startsWith("/topic/user/");
+  }
 
-    return "/topic/chat.deleted".equals(destination) || "/topic/chat.created".equals(destination);
+  private boolean isUserChatSubscriptionAllowed(String destination, WsUserPrincipal principal) {
+
+    String[] parts = destination.split("/");
+
+    if (parts.length != 5
+        || !"topic".equals(parts[1])
+        || !"user".equals(parts[2])
+        || !"chats".equals(parts[4])) {
+
+      log.warn(
+          "WS SUBSCRIBE denied: invalid user chat destination={} userId={}",
+          destination,
+          principal.userId());
+
+      return false;
+    }
+
+    try {
+      UUID targetUserId = UUID.fromString(parts[3]);
+
+      boolean allowed = targetUserId.equals(principal.userId().value());
+
+      if (!allowed) {
+        log.warn(
+            "WS SUBSCRIBE denied: userId={} attempted to subscribe to another user's chat events",
+            principal.userId());
+      }
+
+      return allowed;
+
+    } catch (IllegalArgumentException exception) {
+      log.warn("WS SUBSCRIBE denied: invalid user id in destination={}", destination);
+      return false;
+    }
   }
 
   private boolean isChatDestination(String destination) {
-
     return destination.startsWith("/topic/chat/");
   }
 
   private boolean isPresenceDestination(String destination) {
+
     return destination.startsWith("/topic/presence/")
         || destination.startsWith("/app/presence/user/");
   }
@@ -181,14 +228,19 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     String[] parts = destination.split("/");
 
-    boolean isTopic = destination.startsWith("/topic/");
-    boolean isApp = destination.startsWith("/app/");
+    boolean isTopic = "topic".equals(parts.length > 1 ? parts[1] : "");
+    boolean isApp = "app".equals(parts.length > 1 ? parts[1] : "");
 
     if (parts.length != 5
-        || !("topic".equals(parts[1]) || "app".equals(parts[1]))
+        || !(isTopic || isApp)
         || !"presence".equals(parts[2])
-        || !"user".equals(parts[3])
-        || !(isTopic || isApp)) {
+        || !"user".equals(parts[3])) {
+
+      log.warn(
+          "WS PRESENCE SUBSCRIBE denied: invalid destination={} userId={}",
+          destination,
+          principal.userId());
+
       return false;
     }
 
@@ -196,11 +248,16 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     try {
       targetUserId = new UserId(UUID.fromString(parts[4]));
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException exception) {
+      log.warn("WS PRESENCE SUBSCRIBE denied: invalid user id destination={}", destination);
       return false;
     }
 
     if (targetUserId.equals(principal.userId())) {
+      log.warn(
+          "WS PRESENCE SUBSCRIBE denied: userId={} attempted to subscribe to own presence",
+          principal.userId());
+
       return false;
     }
 
@@ -218,7 +275,18 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
   private boolean isChatSubscriptionAllowed(String destination, WsUserPrincipal principal) {
 
-    ChatId chatId = extractChatId(destination);
+    ChatId chatId;
+
+    try {
+      chatId = extractChatId(destination);
+    } catch (IllegalArgumentException exception) {
+      log.warn(
+          "WS SUBSCRIBE denied: invalid chat destination={} userId={}",
+          destination,
+          principal.userId());
+
+      return false;
+    }
 
     boolean isMember = chatService.isParticipant(chatId, principal.userId());
 
@@ -230,7 +298,6 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
     if (!isMember) {
       log.warn("WS SUBSCRIBE denied userId={} chatId={}", principal.userId(), chatId);
-
       return false;
     }
 
@@ -261,7 +328,6 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     String authHeader = accessor.getFirstNativeHeader("Authorization");
 
     if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
-
       throw new IllegalArgumentException("Invalid Authorization header");
     }
 
@@ -284,14 +350,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     }
 
     try {
-
-      UUID chatId = UUID.fromString(parts[3]);
-
-      return new ChatId(chatId);
-
-    } catch (IllegalArgumentException e) {
-
-      throw new IllegalArgumentException("Invalid chat id", e);
+      return new ChatId(UUID.fromString(parts[3]));
+    } catch (IllegalArgumentException exception) {
+      throw new IllegalArgumentException("Invalid chat id", exception);
     }
   }
 }
