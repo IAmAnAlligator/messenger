@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
 
+import type { IMessage } from "@stomp/stompjs";
+
 import { api } from "../api/client";
 
 import { connectSocket, subscribe, unsubscribe } from "../services/chatSocket";
@@ -75,71 +77,59 @@ export function useChatEdit(chatId?: string) {
     }
   }, [chatId]);
 
-  useEffect(() => {
-    if (!chatId) {
-      return;
-    }
+useEffect(() => {
+  if (!chatId) {
+    return;
+  }
 
-    const token = localStorage.getItem("accessToken");
+  void connectSocket();
 
-    if (token) {
-      connectSocket(token);
-    }
+  const topic = `/topic/chat/${chatId}`;
 
-    load();
+  const handleChatEvent = async (frame: IMessage) => {
+    const event = JSON.parse(frame.body);
 
-    const topic = `/topic/chat/${chatId}`;
+    switch (event.type) {
+      case "CHAT_DELETED":
+        navigate("/chats", { replace: true });
+        break;
 
-    subscribe(topic, async (frame) => {
-      const event = JSON.parse(frame.body);
-
-      switch (event.type) {
-        case "CHAT_DELETED":
-          navigate("/chats", {
-            replace: true,
-          });
-
-          break;
-
-        case "CHAT_MEMBER_REMOVED": {
-          if (event.payload.chatId !== chatId) {
-            break;
-          }
-
-          if (
-            currentUserId !== null &&
-            event.payload.userId === currentUserId
-          ) {
-            navigate("/chats", {
-              replace: true,
-            });
-
-            return;
-          }
-
-          await load();
-
+      case "CHAT_MEMBER_REMOVED": {
+        if (event.payload.chatId !== chatId) {
           break;
         }
 
-        case "CHAT_MEMBER_ADDED":
+        if (
+          currentUserId !== null &&
+          event.payload.userId === currentUserId
+        ) {
+          navigate("/chats", { replace: true });
+          return;
+        }
 
-        case "CHAT_MEMBER_LEFT":
-
-        case "CHAT_RENAMED":
-          await load();
-
-          break;
-
-        default:
-          break;
+        await load();
+        break;
       }
-    });
 
-    return () => {
-      unsubscribe(topic);
-    };
-  }, [chatId, load, navigate, currentUserId]);
+      case "CHAT_MEMBER_ADDED":
+      case "CHAT_MEMBER_LEFT":
+      case "CHAT_RENAMED":
+        await load();
+        break;
+
+      default:
+        break;
+    }
+  };
+
+  subscribe(topic, handleChatEvent);
+
+  void load();
+
+  return () => {
+    unsubscribe(topic, handleChatEvent);
+  };
+}, [chatId, load, navigate, currentUserId]);
 
   /*
         Автоматический поиск пользователей

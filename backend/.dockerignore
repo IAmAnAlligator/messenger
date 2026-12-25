@@ -1,0 +1,27 @@
+# Build artifacts
+target/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+
+# Secrets
+.env
+.env.*
+**/.env
+**/.env.*
+src/main/resources/application-secrets.yml
+**/application-secrets.yml
+
+# Docker infrastructure
+docker/
+
+# Logs
+*.log
+
+# OS
+.DS_Store

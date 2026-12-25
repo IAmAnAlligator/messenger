@@ -50,8 +50,7 @@ public class SecurityConfig {
                         "/v3/api-docs/**",
                         "/v3/api-docs.yaml")
                     .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/actuator/health",
-                        "/actuator/prometheus")
+                    .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

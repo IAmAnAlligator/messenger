@@ -20,7 +20,7 @@ type ConnectionListener = () => void;
 
 let client: Client | null = null;
 
-const apiUrl = import.meta.env.VITE_API_URL;
+//const apiUrl = import.meta.env.VITE_API_URL;
 
 const subscriptions = new Map<string, Set<SubscriptionCallback>>();
 
@@ -123,8 +123,13 @@ export async function connectSocket() {
     return client;
   }
 
+  const protocol =
+  window.location.protocol === "https:" ? "wss:" : "ws:";
+
+  const brokerURL = `${protocol}//${window.location.host}/ws`;
+
   client = new Client({
-    brokerURL: `${apiUrl.replace(/^http/, "ws")}/ws`,
+    brokerURL,
 
     reconnectDelay: 3000,
 
