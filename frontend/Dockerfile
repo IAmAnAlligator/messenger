@@ -1,6 +1,10 @@
 # Base dependencies
 FROM node:22-alpine AS base
 
+RUN apk add --no-cache tzdata
+
+ENV TZ=Europe/Moscow
+
 WORKDIR /app
 
 COPY package*.json ./
@@ -32,6 +36,10 @@ RUN npm run build
 
 # Production runtime
 FROM nginx:alpine AS production
+
+RUN apk add --no-cache tzdata
+
+ENV TZ=Europe/Moscow
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 

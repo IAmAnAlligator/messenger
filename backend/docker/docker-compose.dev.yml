@@ -8,6 +8,7 @@ services:
     env_file:
       - .env
     environment:
+      TZ: Europe/Moscow
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
@@ -32,6 +33,7 @@ services:
     container_name: messenger-frontend-dev
     restart: unless-stopped
     environment:
+      TZ: Europe/Moscow
       VITE_WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY}
     ports:
       - "5173:5173"
