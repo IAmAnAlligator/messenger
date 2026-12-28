@@ -27,15 +27,15 @@ export default function MessageItem({
   const { user } = useAuth();
 
   const [fileUrl, setFileUrl] = useState<string | null>(null);
-
   const [fileLoading, setFileLoading] = useState(false);
-
   const [fileError, setFileError] = useState(false);
 
+  const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(
+    null,
+  );
+
   const [originalImageUrl, setOriginalImageUrl] = useState<string | null>(null);
-
   const [originalLoading, setOriginalLoading] = useState(false);
-
   const [originalError, setOriginalError] = useState(false);
 
   const originalUrlRef = useRef<string | null>(null);
@@ -53,6 +53,10 @@ export default function MessageItem({
   useEffect(() => {
     if (!attachment) {
       setFileUrl(null);
+      setFileLoading(false);
+      setFileError(false);
+      setImageAspectRatio(null);
+
       return;
     }
 
@@ -64,10 +68,28 @@ export default function MessageItem({
         setFileLoading(true);
         setFileError(false);
         setFileUrl(null);
+        setImageAspectRatio(null);
 
         const blob = isImage
           ? await getMessageThumbnail(message.chatId, message.id)
           : await getMessageFile(message.chatId, message.id);
+
+        if (cancelled) return;
+
+        // Determine image dimensions before displaying it.
+        if (isImage) {
+          const bitmap = await createImageBitmap(blob);
+
+          try {
+            if (cancelled) return;
+
+            if (bitmap.width > 0 && bitmap.height > 0) {
+              setImageAspectRatio(bitmap.width / bitmap.height);
+            }
+          } finally {
+            bitmap.close();
+          }
+        }
 
         if (cancelled) return;
 
@@ -99,7 +121,7 @@ export default function MessageItem({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [message.chatId, message.id, attachment?.contentType, isImage]);
+  }, [message.chatId, message.id, attachment, isImage]);
 
   // --------------------------------------------------
   // Release original image URL
@@ -155,6 +177,10 @@ export default function MessageItem({
     setOriginalError(false);
   }
 
+  // --------------------------------------------------
+  // Message date
+  // --------------------------------------------------
+
   const messageDate = new Date(message.createdAt);
 
   const formattedDate = new Intl.DateTimeFormat("en-US", {
@@ -165,6 +191,10 @@ export default function MessageItem({
     minute: "2-digit",
     hour12: false,
   }).format(messageDate);
+
+  // --------------------------------------------------
+  // Render
+  // --------------------------------------------------
 
   return (
     <div className={mine ? "message-row mine" : "message-row"}>
@@ -216,6 +246,11 @@ export default function MessageItem({
                   className="message-image-button"
                   onClick={handleOpenOriginalImage}
                   title="Open original image"
+                  style={
+                    imageAspectRatio
+                      ? { aspectRatio: String(imageAspectRatio) }
+                      : undefined
+                  }
                 >
                   <img
                     src={fileUrl}

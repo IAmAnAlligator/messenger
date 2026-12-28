@@ -4,6 +4,7 @@ import App from "./App";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ChatsProvider } from "./contexts/ChatsContext";
 import { registerServiceWorker } from "./notifications/registerServiceWorker";
+import "./index.css";
 
 registerServiceWorker().catch((error: unknown) => {
   console.error("Не удалось зарегистрировать Service Worker", error);

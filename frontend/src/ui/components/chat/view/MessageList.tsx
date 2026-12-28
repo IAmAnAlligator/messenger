@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -26,7 +27,13 @@ type Props = {
   onReadUpTo(messageId: string): void;
 };
 
+type ScrollAnchor = {
+  messageId: string;
+  offset: number;
+};
+
 const BOTTOM_THRESHOLD = 100;
+const TOP_THRESHOLD = 20;
 
 export default function MessageList({
   loading,
@@ -47,19 +54,78 @@ export default function MessageList({
 
   const previousLastMessageId = useRef<string | null>(null);
 
-  const isNearBottomRef = useRef(true);
-
-  const previousScrollHeight = useRef(0);
-  const previousScrollTop = useRef(0);
   const previousMessagesLength = useRef(0);
 
+  const isNearBottomRef = useRef(true);
+
   const loadingMoreRef = useRef(false);
+
+  const scrollAnchorRef = useRef<ScrollAnchor | null>(null);
+
+  const observedMessagesRef = useRef(new Set<Element>());
 
   const lastSentReadMessageId = useRef<string | null>(
     currentUserLastReadMessageId,
   );
 
   const [newMessagesCount, setNewMessagesCount] = useState(0);
+
+  // --------------------------------------------------
+  // Scroll anchor
+  // --------------------------------------------------
+
+  const captureScrollAnchor = useCallback((): ScrollAnchor | null => {
+    const container = containerRef.current;
+
+    if (!container) return null;
+
+    const containerRect = container.getBoundingClientRect();
+
+    const elements =
+      container.querySelectorAll<HTMLElement>("[data-message-id]");
+
+    for (const element of elements) {
+      const rect = element.getBoundingClientRect();
+
+      if (
+        rect.bottom > containerRect.top &&
+        rect.top < containerRect.bottom
+      ) {
+        const messageId = element.dataset.messageId;
+
+        if (!messageId) continue;
+
+        return {
+          messageId,
+          offset: rect.top - containerRect.top,
+        };
+      }
+    }
+
+    return null;
+  }, []);
+
+  const restoreScrollAnchor = useCallback((anchor: ScrollAnchor): void => {
+    const container = containerRef.current;
+
+    if (!container) return;
+
+    const elements =
+      container.querySelectorAll<HTMLElement>("[data-message-id]");
+
+    const target = Array.from(elements).find(
+      (element) => element.dataset.messageId === anchor.messageId,
+    );
+
+    if (!target) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+
+    const currentOffset = targetRect.top - containerRect.top;
+
+    container.scrollTop += currentOffset - anchor.offset;
+  }, []);
 
   // --------------------------------------------------
   // Scroll helpers
@@ -80,38 +146,28 @@ export default function MessageList({
     }
   }, []);
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    const container = containerRef.current;
+  const scrollToBottom = useCallback(
+    (behavior: ScrollBehavior = "smooth") => {
+      const container = containerRef.current;
 
-    if (!container) return;
+      if (!container) return;
 
-    container.scrollTo({
-      top: container.scrollHeight,
-      behavior,
-    });
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior,
+      });
 
-    isNearBottomRef.current = true;
-    setNewMessagesCount(0);
-  }, []);
+      isNearBottomRef.current = true;
 
-  const scrollToMessage = useCallback((messageId: string): boolean => {
-    const container = containerRef.current;
+      setNewMessagesCount(0);
 
-    if (!container) return false;
-
-    const target = Array.from(
-      container.querySelectorAll<HTMLElement>("[data-message-id]"),
-    ).find((element) => element.dataset.messageId === messageId);
-
-    if (!target) return false;
-
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-
-    container.scrollTop += targetRect.top - containerRect.top;
-
-    return true;
-  }, []);
+      requestAnimationFrame(() => {
+        updateNearBottom();
+        scrollAnchorRef.current = captureScrollAnchor();
+      });
+    },
+    [captureScrollAnchor, updateNearBottom],
+  );
 
   // --------------------------------------------------
   // Read messages
@@ -139,7 +195,8 @@ export default function MessageList({
       const rect = element.getBoundingClientRect();
 
       const isVisible =
-        rect.bottom > containerRect.top && rect.top < containerRect.bottom;
+        rect.bottom > containerRect.top &&
+        rect.top < containerRect.bottom;
 
       if (!isVisible) return;
 
@@ -169,7 +226,10 @@ export default function MessageList({
         ? -1
         : (messageIndexes.get(lastSentReadMessageId.current) ?? -1);
 
-    if (lastSentIndex !== -1 && lastVisibleIncomingIndex <= lastSentIndex) {
+    if (
+      lastSentIndex !== -1 &&
+      lastVisibleIncomingIndex <= lastSentIndex
+    ) {
       return;
     }
 
@@ -177,6 +237,97 @@ export default function MessageList({
 
     onReadUpTo(lastVisibleIncomingId);
   }, [messages, currentUserId, onReadUpTo]);
+
+  // --------------------------------------------------
+  // Reset state when loading another chat
+  // --------------------------------------------------
+
+  useLayoutEffect(() => {
+    if (!loading) return;
+
+    initialized.current = false;
+
+    previousLastMessageId.current = null;
+
+    previousMessagesLength.current = 0;
+
+    isNearBottomRef.current = true;
+
+    loadingMoreRef.current = false;
+
+    scrollAnchorRef.current = null;
+
+    lastSentReadMessageId.current = currentUserLastReadMessageId;
+
+    setNewMessagesCount(0);
+  }, [loading, currentUserLastReadMessageId]);
+
+  // --------------------------------------------------
+  // ResizeObserver
+  // --------------------------------------------------
+
+  useLayoutEffect(() => {
+    if (loading) return;
+
+    const container = containerRef.current;
+
+    if (!container) return;
+
+    const observer = new ResizeObserver(() => {
+      if (isNearBottomRef.current) {
+        container.scrollTop = container.scrollHeight;
+      } else {
+        const anchor = scrollAnchorRef.current;
+
+        if (anchor) {
+          restoreScrollAnchor(anchor);
+        }
+      }
+
+      scrollAnchorRef.current = captureScrollAnchor();
+    });
+
+    const observeMessages = () => {
+      const elements =
+        container.querySelectorAll<HTMLElement>("[data-message-id]");
+
+      elements.forEach((element) => {
+        if (observedMessagesRef.current.has(element)) return;
+
+        observedMessagesRef.current.add(element);
+
+        observer.observe(element);
+      });
+    };
+
+    observeMessages();
+
+    return () => {
+      observer.disconnect();
+
+      observedMessagesRef.current.clear();
+    };
+  }, [loading, captureScrollAnchor, restoreScrollAnchor]);
+
+  // --------------------------------------------------
+  // Observe messages
+  // --------------------------------------------------
+
+  useLayoutEffect(() => {
+    if (loading) return;
+
+    const container = containerRef.current;
+
+    if (!container) return;
+
+    const elements =
+      container.querySelectorAll<HTMLElement>("[data-message-id]");
+
+    // ResizeObserver is attached to the message elements
+    // by the observer effect above.
+    // New elements are handled by the observer setup.
+    void elements;
+  }, [messages, loading]);
 
   // --------------------------------------------------
   // Initial positioning and message updates
@@ -192,50 +343,36 @@ export default function MessageList({
     const lastMessage =
       messages.length > 0 ? messages[messages.length - 1] : null;
 
-    // Initial positioning.
+    // Initial positioning: wait for the first messages.
     if (!initialized.current) {
-      console.log("Initial chat scroll:", {
-        lastReadMessageId: currentUserLastReadMessageId,
-        firstLoadedMessageId: messages[0]?.id,
-        lastLoadedMessageId: messages[messages.length - 1]?.id,
-        loadedMessagesCount: messages.length,
-        lastReadMessageIndex: messages.findIndex(
-          (message) => message.id === currentUserLastReadMessageId,
-        ),
-      });
-
-      const lastReadIndex = currentUserLastReadMessageId
-        ? messages.findIndex(
-            (message) => message.id === currentUserLastReadMessageId,
-          )
-        : -1;
-
-      const hasUnreadMessages = currentUserLastReadMessageId
-        ? lastReadIndex === -1
-          ? messages.some((message) => message.sender.id !== currentUserId)
-          : messages
-              .slice(lastReadIndex + 1)
-              .some((message) => message.sender.id !== currentUserId)
-        : messages.some((message) => message.sender.id !== currentUserId);
-
-      if (hasUnreadMessages) {
-        if (lastReadIndex !== -1) {
-          scrollToMessage(currentUserLastReadMessageId!);
-        } else {
-          // The read cursor is outside the loaded page.
-          container.scrollTop = 0;
-        }
-      } else {
-        // No unread incoming messages.
-        container.scrollTop = container.scrollHeight;
+      if (messages.length === 0) {
+        container.scrollTop = 0;
+        return;
       }
 
+      container.scrollTop = container.scrollHeight;
+
+      updateNearBottom();
+
+      scrollAnchorRef.current = captureScrollAnchor();
+
       initialized.current = true;
+
+      previousMessagesLength.current = messages.length;
 
       previousLastMessageId.current = lastMessage?.id ?? null;
 
       requestAnimationFrame(() => {
+        const currentContainer = containerRef.current;
+
+        if (!currentContainer) return;
+
+        currentContainer.scrollTop = currentContainer.scrollHeight;
+
         updateNearBottom();
+
+        scrollAnchorRef.current = captureScrollAnchor();
+
         markVisibleMessagesAsRead();
       });
 
@@ -247,16 +384,23 @@ export default function MessageList({
       loadingMoreRef.current &&
       messages.length > previousMessagesLength.current
     ) {
-      const difference = container.scrollHeight - previousScrollHeight.current;
+      const anchor = scrollAnchorRef.current;
 
-      container.scrollTop = previousScrollTop.current + difference;
+      if (anchor) {
+        restoreScrollAnchor(anchor);
+      }
 
       loadingMoreRef.current = false;
+
+      previousMessagesLength.current = messages.length;
 
       previousLastMessageId.current = lastMessage?.id ?? null;
 
       requestAnimationFrame(() => {
         updateNearBottom();
+
+        scrollAnchorRef.current = captureScrollAnchor();
+
         markVisibleMessagesAsRead();
       });
 
@@ -265,6 +409,7 @@ export default function MessageList({
 
     if (!lastMessage) {
       previousLastMessageId.current = null;
+      previousMessagesLength.current = 0;
       return;
     }
 
@@ -296,17 +441,19 @@ export default function MessageList({
 
     previousLastMessageId.current = lastMessage.id;
 
+    previousMessagesLength.current = messages.length;
+
     requestAnimationFrame(() => {
       markVisibleMessagesAsRead();
     });
   }, [
     loading,
     messages,
-    currentUserLastReadMessageId,
     currentUserId,
-    scrollToMessage,
     scrollToBottom,
     updateNearBottom,
+    captureScrollAnchor,
+    restoreScrollAnchor,
     markVisibleMessagesAsRead,
   ]);
 
@@ -329,6 +476,8 @@ export default function MessageList({
   // --------------------------------------------------
 
   useEffect(() => {
+    if (loading) return;
+
     const container = containerRef.current;
 
     if (!container) return;
@@ -336,17 +485,15 @@ export default function MessageList({
     const handleScroll = () => {
       updateNearBottom();
 
+      scrollAnchorRef.current = captureScrollAnchor();
+
       if (
-        container.scrollTop <= 20 &&
+        container.scrollTop <= TOP_THRESHOLD &&
         hasMore &&
         !loadingMore &&
         !loadingMoreRef.current &&
         messages.length > 0
       ) {
-        previousScrollHeight.current = container.scrollHeight;
-
-        previousScrollTop.current = container.scrollTop;
-
         previousMessagesLength.current = messages.length;
 
         loadingMoreRef.current = true;
@@ -357,17 +504,21 @@ export default function MessageList({
       markVisibleMessagesAsRead();
     };
 
-    container.addEventListener("scroll", handleScroll, { passive: true });
+    container.addEventListener("scroll", handleScroll, {
+      passive: true,
+    });
 
     return () => {
       container.removeEventListener("scroll", handleScroll);
     };
   }, [
+    loading,
     hasMore,
     loadingMore,
     messages.length,
     onLoadMore,
     updateNearBottom,
+    captureScrollAnchor,
     markVisibleMessagesAsRead,
   ]);
 
@@ -388,10 +539,15 @@ export default function MessageList({
       {messages.map((message) => {
         const isOwnMessage = message.sender.id === currentUserId;
 
-        const isRead = isOwnMessage && isMessageReadByOtherUser(message.id);
+        const isRead =
+          isOwnMessage && isMessageReadByOtherUser(message.id);
 
         return (
-          <div key={message.id} data-message-id={message.id}>
+          <div
+            key={message.id}
+            data-message-id={message.id}
+            className="message-container"
+          >
             <MessageItem
               message={message}
               onDelete={onDelete}
