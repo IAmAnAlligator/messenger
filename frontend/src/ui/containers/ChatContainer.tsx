@@ -145,13 +145,17 @@ export default function ChatContainer({ chatId }: Props) {
     markCurrentUserRead(messageId);
   }
 
-  async function handleSendFile(file: File) {
-    try {
-      await sendFile(file);
-    } catch (error) {
-      console.error("Failed to send file", error);
+async function handleSendFile(file: File) {
+  try {
+    const message = await sendFile(file);
+
+    if (message) {
+      addMessage(message);
     }
+  } catch (error) {
+    console.error("Failed to send file", error);
   }
+}
 
   function handleUserProfile(userId: string) {
     navigate(`/chats/${chatId}/members/${userId}/profile`);

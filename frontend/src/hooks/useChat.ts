@@ -229,16 +229,16 @@ export function useChat(chatId?: ChatId) {
     });
   }, []);
 
-  const sendFile = useCallback(
-    async (file: File) => {
-      if (!chatId) {
-        return;
-      }
+const sendFile = useCallback(
+  async (file: File): Promise<MessageDto | null> => {
+    if (!chatId) {
+      return null;
+    }
 
-      await sendFileRequest(chatId, file);
-    },
-    [chatId],
-  );
+    return sendFileRequest(chatId, file);
+  },
+  [chatId],
+);
 
   const loadMoreMessages = useCallback(async () => {
     if (!chatId || !hasMore || loadingMore || !cursor) {

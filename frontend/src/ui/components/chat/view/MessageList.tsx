@@ -58,6 +58,15 @@ export default function MessageList({
 
   const isNearBottomRef = useRef(true);
 
+  // Сохраняет намерение оставаться внизу во время изменения размеров сообщений.
+  const shouldStickToBottomRef = useRef(true);
+
+  // Отличаем пользовательскую прокрутку от программных изменений scrollTop.
+  const userScrollIntentRef = useRef(false);
+
+  // Активный кадр анимации прокрутки к последнему сообщению.
+  const smoothScrollFrameRef = useRef<number | null>(null);
+
   const loadingMoreRef = useRef(false);
 
   const scrollAnchorRef = useRef<ScrollAnchor | null>(null);
@@ -146,27 +155,71 @@ export default function MessageList({
     }
   }, []);
 
+  const cancelSmoothScroll = useCallback(() => {
+    if (smoothScrollFrameRef.current !== null) {
+      cancelAnimationFrame(smoothScrollFrameRef.current);
+      smoothScrollFrameRef.current = null;
+    }
+  }, []);
+
   const scrollToBottom = useCallback(
     (behavior: ScrollBehavior = "smooth") => {
       const container = containerRef.current;
 
       if (!container) return;
 
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior,
-      });
+      cancelSmoothScroll();
 
       isNearBottomRef.current = true;
-
+      shouldStickToBottomRef.current = true;
       setNewMessagesCount(0);
 
-      requestAnimationFrame(() => {
-        updateNearBottom();
+      if (behavior === "auto" || behavior === "instant") {
+        container.scrollTop = container.scrollHeight;
         scrollAnchorRef.current = captureScrollAnchor();
-      });
+        return;
+      }
+
+      const startTop = container.scrollTop;
+      const startTime = performance.now();
+      const duration = 600;
+
+      const animate = (now: number) => {
+        const currentContainer = containerRef.current;
+
+        if (!currentContainer) {
+          smoothScrollFrameRef.current = null;
+          return;
+        }
+
+        const progress = Math.min((now - startTime) / duration, 1);
+        const easedProgress = 1 - Math.pow(1 - progress, 3);
+        const targetTop = Math.max(
+          0,
+          currentContainer.scrollHeight - currentContainer.clientHeight,
+        );
+
+        // Цель пересчитывается на каждом кадре: высота сообщения
+        // может измениться во время анимации (например, при загрузке медиа).
+        currentContainer.scrollTop =
+          startTop + (targetTop - startTop) * easedProgress;
+
+        if (progress < 1) {
+          smoothScrollFrameRef.current = requestAnimationFrame(animate);
+        } else {
+          currentContainer.scrollTop = Math.max(
+            0,
+            currentContainer.scrollHeight - currentContainer.clientHeight,
+          );
+          smoothScrollFrameRef.current = null;
+          updateNearBottom();
+          scrollAnchorRef.current = captureScrollAnchor();
+        }
+      };
+
+      smoothScrollFrameRef.current = requestAnimationFrame(animate);
     },
-    [captureScrollAnchor, updateNearBottom],
+    [cancelSmoothScroll, captureScrollAnchor, updateNearBottom],
   );
 
   // --------------------------------------------------
@@ -252,6 +305,8 @@ export default function MessageList({
     previousMessagesLength.current = 0;
 
     isNearBottomRef.current = true;
+    shouldStickToBottomRef.current = true;
+    userScrollIntentRef.current = false;
 
     loadingMoreRef.current = false;
 
@@ -263,7 +318,7 @@ export default function MessageList({
   }, [loading, currentUserLastReadMessageId]);
 
   // --------------------------------------------------
-  // ResizeObserver
+  // ResizeObserver + MutationObserver
   // --------------------------------------------------
 
   useLayoutEffect(() => {
@@ -273,19 +328,26 @@ export default function MessageList({
 
     if (!container) return;
 
-    const observer = new ResizeObserver(() => {
-      if (isNearBottomRef.current) {
-        container.scrollTop = container.scrollHeight;
-      } else {
-        const anchor = scrollAnchorRef.current;
+    const resizeObserver = new ResizeObserver(() => {
+      if (!initialized.current) return;
 
-        if (anchor) {
-          restoreScrollAnchor(anchor);
+      if (shouldStickToBottomRef.current) {
+        // Во время плавной прокрутки позицию обновляет сама анимация.
+        // Вне анимации удерживаем нижнюю границу при изменении размеров.
+        if (smoothScrollFrameRef.current === null) {
+          container.scrollTop = container.scrollHeight;
         }
+      } else {
+        // Если пользователь читает историю — сохраняем видимый якорь.
+        const anchor = scrollAnchorRef.current;
+        if (anchor) restoreScrollAnchor(anchor);
       }
 
       scrollAnchorRef.current = captureScrollAnchor();
     });
+
+    // Отслеживаем изменение размеров области прокрутки.
+    resizeObserver.observe(container);
 
     const observeMessages = () => {
       const elements =
@@ -295,39 +357,26 @@ export default function MessageList({
         if (observedMessagesRef.current.has(element)) return;
 
         observedMessagesRef.current.add(element);
-
-        observer.observe(element);
+        resizeObserver.observe(element);
       });
     };
 
     observeMessages();
 
-    return () => {
-      observer.disconnect();
+    const mutationObserver = new MutationObserver(() => {
+      observeMessages();
+    });
 
+    mutationObserver.observe(container, {
+      childList: true,
+    });
+
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
       observedMessagesRef.current.clear();
     };
   }, [loading, captureScrollAnchor, restoreScrollAnchor]);
-
-  // --------------------------------------------------
-  // Observe messages
-  // --------------------------------------------------
-
-  useLayoutEffect(() => {
-    if (loading) return;
-
-    const container = containerRef.current;
-
-    if (!container) return;
-
-    const elements =
-      container.querySelectorAll<HTMLElement>("[data-message-id]");
-
-    // ResizeObserver is attached to the message elements
-    // by the observer effect above.
-    // New elements are handled by the observer setup.
-    void elements;
-  }, [messages, loading]);
 
   // --------------------------------------------------
   // Initial positioning and message updates
@@ -345,11 +394,13 @@ export default function MessageList({
 
     // Initial positioning: wait for the first messages.
     if (!initialized.current) {
+
       if (messages.length === 0) {
         container.scrollTop = 0;
         return;
       }
 
+      shouldStickToBottomRef.current = true;
       container.scrollTop = container.scrollHeight;
 
       updateNearBottom();
@@ -428,13 +479,20 @@ export default function MessageList({
     if (hasNewMessages) {
       const appendedMessages = messages.slice(previousLastIndex + 1);
 
+      const hasOwnMessages = appendedMessages.some(
+        (message) => message.sender.id === currentUserId,
+      );
+
       const incomingMessagesCount = appendedMessages.filter(
         (message) => message.sender.id !== currentUserId,
       ).length;
 
-      if (isNearBottomRef.current) {
+      if (hasOwnMessages || shouldStickToBottomRef.current) {
+        // Собственное сообщение всегда приводит к прокрутке вниз.
+        // Входящее сообщение — если включено удержание нижней границы.
         scrollToBottom();
       } else if (incomingMessagesCount > 0) {
+        // Пользователь читает историю: сохраняем позицию и показываем счётчик.
         setNewMessagesCount((count) => count + incomingMessagesCount);
       }
     }
@@ -485,6 +543,13 @@ export default function MessageList({
     const handleScroll = () => {
       updateNearBottom();
 
+      // Изменяем режим удержания только после пользовательского действия.
+      // ResizeObserver и программная прокрутка не должны сбрасывать этот режим.
+      if (userScrollIntentRef.current) {
+        shouldStickToBottomRef.current = isNearBottomRef.current;
+        userScrollIntentRef.current = false;
+      }
+
       scrollAnchorRef.current = captureScrollAnchor();
 
       if (
@@ -504,12 +569,32 @@ export default function MessageList({
       markVisibleMessagesAsRead();
     };
 
+    const handleWheel = (event: WheelEvent) => {
+      cancelSmoothScroll();
+      userScrollIntentRef.current = true;
+
+      // Движение вверх означает, что пользователь покинул нижнюю границу.
+      if (event.deltaY < 0) {
+        shouldStickToBottomRef.current = false;
+      }
+
+      // Если прокрутки не произошло (например, достигнута граница),
+      // не оставляем признак пользовательского действия для будущих событий.
+      requestAnimationFrame(() => {
+        userScrollIntentRef.current = false;
+      });
+    };
+
     container.addEventListener("scroll", handleScroll, {
+      passive: true,
+    });
+    container.addEventListener("wheel", handleWheel, {
       passive: true,
     });
 
     return () => {
       container.removeEventListener("scroll", handleScroll);
+      container.removeEventListener("wheel", handleWheel);
     };
   }, [
     loading,
@@ -520,7 +605,14 @@ export default function MessageList({
     updateNearBottom,
     captureScrollAnchor,
     markVisibleMessagesAsRead,
+    cancelSmoothScroll,
   ]);
+
+  useEffect(() => {
+    return () => {
+      cancelSmoothScroll();
+    };
+  }, [cancelSmoothScroll]);
 
   // --------------------------------------------------
   // Render
