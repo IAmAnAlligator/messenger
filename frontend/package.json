@@ -12,6 +12,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/league-gothic": "^6.0.1",
     "@stomp/stompjs": "^7.3.0",
     "axios": "^1.18.0",
     "react": "^19.2.6",

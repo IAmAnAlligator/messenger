@@ -1,8 +1,12 @@
+import { useEffect, useRef } from "react";
+
 import type { ChatDto } from "../../../../hooks/useChats";
 
 import { useAuth } from "../../../../contexts/AuthContext";
 
 import { getFileIcon } from "../../../../utils/fileUtils";
+
+import ChatsLoading from "./ChatsLoading";
 
 type Props = {
   chats: ChatDto[];
@@ -30,6 +34,51 @@ export default function ChatList({
   loadMore,
 }: Props) {
   const { user } = useAuth();
+
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const loadingMoreRef = useRef(false);
+
+  useEffect(() => {
+    loadingMoreRef.current = loadingMore;
+  }, [loadingMore]);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+
+    if (!sentinel || !hasNext) {
+      return;
+    }
+
+    const scrollContainer = sentinel.closest(".chat-list-container");
+
+    if (!scrollContainer) {
+      console.error("[CHATS] Scroll container not found");
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+
+        if (
+          entry.isIntersecting &&
+          !loadingMoreRef.current
+        ) {
+          loadMore();
+        }
+      },
+      {
+        root: scrollContainer,
+        rootMargin: "0px 0px 150px 0px",
+        threshold: 0,
+      },
+    );
+
+    observer.observe(sentinel);
+
+    return () => observer.disconnect();
+  }, [hasNext, loadMore]);
 
   function formatLastMessage(chat: ChatDto): string {
     if (!chat.lastMessage) {
@@ -109,7 +158,7 @@ export default function ChatList({
                   {showOnline && (
                     <div className="chat-online-status">
                       <span className="chat-online-status-dot" />
-                      <span>Online</span>
+                      <span>online</span>
                     </div>
                   )}
 
@@ -117,7 +166,9 @@ export default function ChatList({
                 </div>
 
                 {chat.unreadCount > 0 && (
-                  <span className="chat-unread-badge">{chat.unreadCount}</span>
+                  <span className="chat-unread-badge">
+                    {chat.unreadCount}
+                  </span>
                 )}
               </div>
 
@@ -150,9 +201,13 @@ export default function ChatList({
       })}
 
       {hasNext && (
-        <button onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? "Loading..." : "Load more"}
-        </button>
+        <div
+          ref={sentinelRef}
+          className="chat-list-sentinel"
+          aria-label="Loading more chats"
+        >
+          {loadingMore && <ChatsLoading />}
+        </div>
       )}
     </div>
   );

@@ -12,6 +12,8 @@ import ChatList from "../components/chat/list/ChatList";
 
 import { subscribe, unsubscribe } from "../../services/chatSocket";
 
+import ChatsLoading from "../components/chat/list/ChatsLoading";
+
 import "../styles/chatsPage.css";
 
 type PresenceStatus = {
@@ -158,30 +160,32 @@ export default function ChatsContainer() {
         onLogout={handleLogout}
         onProfile={handleProfile}
         onNotificationSettings={handleSettings}
+        onNewGroup={handleNewGroup}
+        onNewPrivate={handleNewPrivate}
       />
 
-      <div className="chats-actions">
-        <button onClick={handleNewGroup}>New group</button>
-
-        <button onClick={handleNewPrivate}>New chat</button>
-      </div>
-
-      {loading && <div className="chat-loader">Loading...</div>}
+      {loading && (
+        <div className="chat-loader">
+          <ChatsLoading />
+        </div>
+      )}
 
       {!loading && chats.length === 0 && (
         <div className="chat-empty">No chats</div>
       )}
 
       {!loading && chats.length > 0 && (
-        <ChatList
-          chats={chats}
-          getName={getChatName}
-          isUserOnline={isUserOnline}
-          onOpen={handleOpenChat}
-          hasNext={hasNext}
-          loadingMore={loadingMore}
-          loadMore={loadMore}
-        />
+        <div className="chat-list-container">
+          <ChatList
+            chats={chats}
+            getName={getChatName}
+            isUserOnline={isUserOnline}
+            onOpen={handleOpenChat}
+            hasNext={hasNext}
+            loadingMore={loadingMore}
+            loadMore={loadMore}
+          />
+        </div>
       )}
     </div>
   );

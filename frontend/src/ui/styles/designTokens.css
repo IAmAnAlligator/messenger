@@ -1,0 +1,125 @@
+/*
+ * ENGEL Messenger — design tokens
+ * Direction: Swiss Minimalism
+ *
+ * Load Manrope in the application (with Cyrillic support).
+ * League Gothic is intended for the ENGEL wordmark / brand headings only.
+ */
+
+:root {
+  /* Brand */
+  --color-brand: #1E16AF;
+  --color-brand-hover: #19129A;
+  --color-brand-active: #151080;
+
+  /* Surfaces */
+  --color-background: #F7F7F5;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F1EF;
+
+  /* Text and icons */
+  --color-text: #171820;
+  --color-text-secondary: #70717A;
+  --color-text-inverse: #FFFFFF;
+  --color-icon: #171820;
+  --color-icon-muted: #70717A;
+
+  /* Borders */
+  --color-border: #E5E5E5;
+  --color-border-strong: #D2D2D2;
+
+  /* Semantic */
+  --color-online: #27834A;
+  --color-danger: #C43D3D;
+  --color-focus-ring: rgb(30 22 175 / 22%);
+
+  /* Typography */
+  --font-family-ui: "Manrope Variable", sans-serif;
+  --font-family-brand: "League Gothic", sans-serif;
+
+  --font-size-xs: 0.75rem;     /* 12px */
+  --font-size-sm: 0.875rem;    /* 14px */
+  --font-size-md: 1rem;        /* 16px */
+  --font-size-lg: 1.125rem;    /* 18px */
+  --font-size-xl: 1.5rem;      /* 24px */
+  --font-size-brand: 3rem;     /* 48px */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.2;
+  --line-height-normal: 1.5;
+
+  /* Spacing — 4px base scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Shape */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-full: 9999px;
+
+  /* Controls */
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 3rem;
+
+  /* Effects — restrained, functional only */
+  --shadow-none: none;
+  --focus-ring: 0 0 0 3px var(--color-focus-ring);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --ease-standard: ease;
+
+  /* Layout */
+  --sidebar-width: 17rem;
+  --chat-header-height: 3.75rem;
+  --content-max-width: 48rem;
+}
+
+/* Global defaults */
+html {
+  font-family: var(--font-family-ui);
+  font-size: 16px;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family-ui);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-normal);
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+/* Accessible keyboard focus */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

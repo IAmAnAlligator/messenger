@@ -42,17 +42,16 @@ export type LastMessageDto = {
 
 type ChatCursor = {
   cursorTime: string;
-
   cursorId: string;
 };
 
 type ChatPageResponse = {
   content: ChatDto[];
-
   nextCursor: ChatCursor | null;
-
   hasNext: boolean;
 };
+
+const PAGE_SIZE = 15;
 
 function mergeChats(oldChats: ChatDto[], newChats: ChatDto[]): ChatDto[] {
   const ids = new Set(oldChats.map((chat) => chat.id));
@@ -81,7 +80,7 @@ export function useChats() {
 
       const response = await api.get<ChatPageResponse>("/chats", {
         params: {
-          limit: 30,
+          limit: PAGE_SIZE,
         },
       });
 
@@ -98,8 +97,6 @@ export function useChats() {
       setHasNext(response.data.hasNext);
     } catch (error) {
       console.error("[CHATS] Failed to reload chat list", error);
-
-      console.error("Failed to load chats:", error);
 
       setChats([]);
 
@@ -124,10 +121,8 @@ export function useChats() {
       const response = await api.get<ChatPageResponse>("/chats", {
         params: {
           cursorTime: cursor.cursorTime,
-
           cursorId: cursor.cursorId,
-
-          limit: 30,
+          limit: PAGE_SIZE,
         },
       });
 
@@ -153,13 +148,9 @@ export function useChats() {
 
   return {
     chats,
-
     loading,
-
     loadingMore,
-
     hasNext,
-
     loadMore,
   };
 }

@@ -4,7 +4,10 @@ import App from "./App";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ChatsProvider } from "./contexts/ChatsContext";
 import { registerServiceWorker } from "./notifications/registerServiceWorker";
+import "@fontsource-variable/manrope";
+import "@fontsource/league-gothic";
 import "./index.css";
+import "./ui/styles/designTokens.css";
 
 registerServiceWorker().catch((error: unknown) => {
   console.error("Не удалось зарегистрировать Service Worker", error);
